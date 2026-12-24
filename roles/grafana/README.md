@@ -35,6 +35,11 @@ controls the bot, so vault-encrypt both. Create the bot with @BotFather and send
 it `/start`, because a bot cannot message you first. Your chat id is
 `message.chat.id` in `https://api.telegram.org/bot<TOKEN>/getUpdates`.
 
+Telegram messages have one heading per alert and one line per host, with the
+current value and a link to silence it. The links use `grafana_root_url`, so set
+that if you want them to work from your phone. The layout is the
+`homelab.telegram` template in `templates/alerting.yml.j2`.
+
 ## Serving behind a reverse proxy
 
 Set `grafana_root_url` to the full public URL with a trailing slash — the role

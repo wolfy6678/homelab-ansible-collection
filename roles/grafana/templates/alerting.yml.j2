@@ -20,8 +20,43 @@ contactPoints:
         settings:
           bottoken: {{ grafana_telegram_bot_token | to_json }}
           chatid: {{ grafana_telegram_chat_id | string | to_json }}
+          parse_mode: HTML
+          disable_web_page_preview: true
+          message: {{ '{{ template "homelab.telegram" . }}' | to_json }}
 {% endif %}
 
+{% if grafana_telegram_enabled | bool %}
+# One heading per alert, one line per host. The fallbacks cover alerts that
+# aren't from the rules below: Grafana's own test and datasource errors.
+templates:
+  - orgId: 1
+    name: homelab
+    template: |
+{% raw %}
+      {{ define "homelab.telegram" -}}
+      {{ if .Alerts.Firing -}}
+      {{ or .CommonAnnotations.icon "⚠️" }} <b>{{ .CommonLabels.alertname | html }}</b>
+      {{- range .Alerts.Firing }}
+      • {{ if .Annotations.subject }}{{ .Annotations.subject | html }}: {{ .Annotations.detail | html }}{{ else }}{{ or .Annotations.summary .Annotations.Error "No details" | html }}{{ end }}
+      {{- if .SilenceURL }} · <a href="{{ .SilenceURL | html }}">silence</a>{{ end }}
+      {{- end }}
+      {{- if .CommonAnnotations.hint }}
+      <i>{{ .CommonAnnotations.hint | html }}</i>
+      {{- end }}
+      {{- end }}
+      {{- if and .Alerts.Firing .Alerts.Resolved }}
+
+      {{ end }}
+      {{- if .Alerts.Resolved -}}
+      ✅ <b>{{ .CommonLabels.alertname | html }}: resolved</b>
+      {{- range .Alerts.Resolved }}
+      • {{ or .Annotations.subject .Annotations.summary "No details" | html }}
+      {{- end }}
+      {{- end }}
+      {{- end }}
+{% endraw %}
+
+{% endif %}
 policies:
   - orgId: 1
     receiver: {{ grafana_alert_contact_point }}
@@ -32,39 +67,69 @@ policies:
 
 {# Each rule is A (instant Prometheus query) -> B (reduce last) -> C
    (threshold). The Grafana `{{ $labels.* }}` templates below live inside
-   Jinja string literals, so Jinja passes them through untouched. #}
+   Jinja string literals, so Jinja passes them through untouched.
+   Telegram messages are built from icon, subject, detail and hint; the summary
+   is the one-sentence version for everything else. #}
 {% set alert_rules = [
   {'uid': 'homelab-host-down',
+   'icon': '🚨 🖥️',
+   'subject': '{{ $labels.instance }}',
+   'detail': 'not responding',
+   'hint': 'Unreachable for 5 minutes: the host or its node_exporter is down.',
    'title': 'Host down',
    'expr': 'up{job="node"}',
    'op': 'lt', 'threshold': 1, 'for': '5m',
    'summary': 'node_exporter on {{ $labels.instance }} has been unreachable for 5 minutes — host or agent down.'},
   {'uid': 'homelab-disk-full',
+   'icon': '⚠️ 💾',
+   'subject': '{{ $labels.instance }}',
+   'detail': '{{ printf "%.0f" $values.B.Value }}% full',
+   'hint': 'Alerts above ' ~ grafana_alert_disk_percent ~ '%.',
    'title': 'Root filesystem nearly full',
    'expr': '100 - (node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"} * 100)',
    'op': 'gt', 'threshold': grafana_alert_disk_percent, 'for': '15m',
    'summary': 'Root filesystem on {{ $labels.instance }} is over ' ~ grafana_alert_disk_percent ~ '% full.'},
   {'uid': 'homelab-memory-pressure',
+   'icon': '⚠️ 🧠',
+   'subject': '{{ $labels.instance }}',
+   'detail': '{{ printf "%.0f" $values.B.Value }}% used',
+   'hint': 'Above ' ~ grafana_alert_memory_percent ~ '% for 30 minutes. Consider giving it more memory.',
    'title': 'Memory pressure',
    'expr': '100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)',
    'op': 'gt', 'threshold': grafana_alert_memory_percent, 'for': '30m',
    'summary': 'Memory on {{ $labels.instance }} has been over ' ~ grafana_alert_memory_percent ~ '% for 30 minutes — consider a bigger allocation (lxc_overrides.memory).'},
   {'uid': 'homelab-backup-stale',
+   'icon': '⚠️ 🗄️',
+   'subject': '{{ $labels.instance }} ({{ $labels.job_name }})',
+   'detail': 'last succeeded {{ printf "%.0f" $values.B.Value }}h ago',
+   'hint': 'Alerts after ' ~ grafana_alert_backup_max_age_hours ~ 'h without a good backup.',
    'title': 'Backup stale',
    'expr': '(time() - homelab_backup_last_success_timestamp_seconds) / 3600',
    'op': 'gt', 'threshold': grafana_alert_backup_max_age_hours, 'for': '5m',
    'summary': 'Backup {{ $labels.job_name }} on {{ $labels.instance }} has not succeeded for over ' ~ grafana_alert_backup_max_age_hours ~ 'h.'},
   {'uid': 'homelab-backup-failed',
+   'icon': '⚠️ 🗄️',
+   'subject': '{{ $labels.instance }} ({{ $labels.job_name }})',
+   'detail': 'exit code {{ printf "%.0f" $values.B.Value }}',
+   'hint': 'Check the journal on that host (restic-backup.service, or the unit owning that job).',
    'title': 'Backup failed',
    'expr': 'homelab_backup_exit_code',
    'op': 'gt', 'threshold': 0, 'for': '5m',
    'summary': 'The last {{ $labels.job_name }} backup run on {{ $labels.instance }} exited non-zero — check the journal on that host (restic-backup.service, or the unit owning that job).'},
   {'uid': 'homelab-cert-expiry',
+   'icon': '⚠️ 🔒',
+   'subject': '{{ $labels.name }}',
+   'detail': 'expires in {{ printf "%.0f" $values.B.Value }} days',
+   'hint': 'Under ' ~ grafana_alert_cert_min_days ~ ' days means automatic renewal is broken.',
    'title': 'Certificate expiring soon',
    'expr': 'min by (name) (gatus_results_certificate_expiration_seconds) / 86400',
    'op': 'lt', 'threshold': grafana_alert_cert_min_days, 'for': '1h',
    'summary': 'The certificate for {{ $labels.name }} expires in under ' ~ grafana_alert_cert_min_days ~ ' days — automatic renewal is broken.'},
   {'uid': 'homelab-disk-unhealthy',
+   'icon': '🚨 💽',
+   'subject': '{{ $labels.disk }} ({{ $labels.model }})',
+   'detail': 'SMART health failed',
+   'hint': 'Proxmox host disk. Replace it.',
    'title': 'Disk failing SMART',
    'expr': 'smartmon_device_smart_healthy',
    'op': 'lt', 'threshold': 1, 'for': '15m',
@@ -89,6 +154,10 @@ groups:
           source: ansible
         annotations:
           summary: {{ r.summary | to_json }}
+          icon: {{ r.icon | to_json(ensure_ascii=false) }}
+          subject: {{ r.subject | to_json }}
+          detail: {{ r.detail | to_json }}
+          hint: {{ r.hint | to_json }}
         data:
           - refId: A
             relativeTimeRange: { from: 600, to: 0 }

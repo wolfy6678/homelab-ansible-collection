@@ -3,6 +3,15 @@
 All notable changes to this collection are documented here. This project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-24
+
+### Changed
+
+- **`grafana` Telegram alerts are readable at a glance**: one heading per alert,
+  one line per host with its current value and a silence link, and a short list
+  of what recovered. They replace Grafana's default dump of labels and URLs.
+  Discord messages keep Grafana's default layout.
+
 ## [1.4.0] - 2026-12-24
 
 ### Added

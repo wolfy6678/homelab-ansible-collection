@@ -54,5 +54,17 @@
       - >-
         'telegram' not in channels.expect
         or (receivers | last).settings.chatid is string
+      # The Telegram receiver's message names a template, which has to exist.
+      - grafana.templates | default([]) | length == (1 if 'telegram' in channels.expect else 0)
+      - >-
+        'telegram' not in channels.expect
+        or ('define "homelab.telegram"' in grafana.templates[0].template
+            and 'template "homelab.telegram"' in (receivers | last).settings.message)
+      # It builds each line from these; a rule without them falls back to its summary.
+      - >-
+        grafana.groups[0].rules | map(attribute='annotations')
+        | selectattr('icon', 'defined') | selectattr('subject', 'defined')
+        | selectattr('detail', 'defined') | selectattr('hint', 'defined')
+        | length == grafana.groups[0].rules | length
     fail_msg: "Wrong alert channels for '{{ channels.name }}': {{ gatus.alerting | default({}) | list }}, {{ receivers }}"
     quiet: true
