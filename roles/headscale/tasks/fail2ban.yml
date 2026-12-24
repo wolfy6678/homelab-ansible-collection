@@ -87,3 +87,23 @@
         state: started
         enabled: true
         daemon_reload: true
+
+    # Move onto the new version first: the old one may still be running.
+    - name: Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
+    - name: Find superseded fail2ban exporter versions
+      ansible.builtin.find:
+        paths: "{{ headscale_fail2ban_exporter_install_dir }}"
+        patterns: "v[0-9]*"
+        excludes: "v{{ headscale_fail2ban_exporter_version }}"
+        file_type: directory
+      register: headscale_fail2ban_exporter_superseded
+
+    - name: Remove superseded fail2ban exporter versions
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ headscale_fail2ban_exporter_superseded.files }}"
+      loop_control:
+        label: "{{ item.path }}"

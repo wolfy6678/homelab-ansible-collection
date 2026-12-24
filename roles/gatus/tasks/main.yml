@@ -93,8 +93,15 @@
     GOARCH: amd64
     GOPATH: /tmp/gatus-gopath
     GOMODCACHE: /tmp/gatus-gopath/pkg/mod
+    GOCACHE: /var/tmp/gatus-gocache
   changed_when: true
   notify: Restart gatus
+
+# Several hundred MB, and only useful to the build that just finished.
+- name: Remove the Go build cache
+  ansible.builtin.file:
+    path: /var/tmp/gatus-gocache
+    state: absent
 
 - name: Symlink gatus binary into PATH
   ansible.builtin.file:
@@ -142,3 +149,39 @@
     state: started
     enabled: true
     daemon_reload: true
+
+# Move onto the new version first: the old one may still be running.
+- name: Apply pending restarts
+  ansible.builtin.meta: flush_handlers
+
+- name: Find superseded Gatus versions
+  ansible.builtin.find:
+    paths: "{{ gatus_install_dir }}"
+    patterns: "v[0-9]*"
+    excludes: "{{ gatus_version }}"
+    file_type: directory
+  register: gatus_superseded
+
+- name: Remove superseded Gatus versions
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ gatus_superseded.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Find superseded Go toolchain versions
+  ansible.builtin.find:
+    paths: /usr/local
+    patterns: "go-[0-9]*"
+    excludes: "go-{{ gatus_go_version }}"
+    file_type: directory
+  register: gatus_go_superseded
+
+- name: Remove superseded Go toolchain versions
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ gatus_go_superseded.files }}"
+  loop_control:
+    label: "{{ item.path }}"

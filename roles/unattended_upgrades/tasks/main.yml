@@ -5,7 +5,9 @@
     state: present
     update_cache: true
 
-- name: Enable periodic package-list update and unattended upgrade
+# CleanInterval empties the package download cache weekly; nothing else does, and
+# it grows to several hundred MB.
+- name: Enable periodic package-list update, unattended upgrade and cache cleanup
   ansible.builtin.copy:
     dest: /etc/apt/apt.conf.d/20auto-upgrades
     owner: root
@@ -14,6 +16,7 @@
     content: |
       APT::Periodic::Update-Package-Lists "1";
       APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::CleanInterval "7";
 
 - name: Configure unattended-upgrades behaviour
   ansible.builtin.template:

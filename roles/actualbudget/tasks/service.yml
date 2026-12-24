@@ -49,3 +49,19 @@
   until: actualbudget_health.status == 200
   retries: 30
   delay: 2
+
+- name: Find superseded Actual versions
+  ansible.builtin.find:
+    paths: "{{ actualbudget_install_root }}"
+    patterns: "[0-9]*"
+    excludes: "{{ actualbudget_version }}"
+    file_type: directory
+  register: actualbudget_superseded
+
+- name: Remove superseded Actual versions
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ actualbudget_superseded.files }}"
+  loop_control:
+    label: "{{ item.path }}"

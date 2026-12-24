@@ -79,3 +79,23 @@
     state: started
     enabled: true
     daemon_reload: true
+
+# Move onto the new version first: the old one may still be running.
+- name: Apply pending restarts
+  ansible.builtin.meta: flush_handlers
+
+- name: Find superseded Prometheus versions
+  ansible.builtin.find:
+    paths: "{{ prometheus_install_dir }}"
+    patterns: "v[0-9]*"
+    excludes: "{{ prometheus_version }}"
+    file_type: directory
+  register: prometheus_superseded
+
+- name: Remove superseded Prometheus versions
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ prometheus_superseded.files }}"
+  loop_control:
+    label: "{{ item.path }}"

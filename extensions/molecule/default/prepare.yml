@@ -1,0 +1,13 @@
+---
+# Leaves a superseded version behind, as an earlier release of the role would
+# have, so verify can check that an upgrade clears it.
+- name: Prepare
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Create an old node_exporter install and an unrelated directory
+      ansible.builtin.file:
+        path: "/opt/node_exporter/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: [v0.0.1, keep-me]

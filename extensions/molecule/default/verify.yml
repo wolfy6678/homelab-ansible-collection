@@ -41,6 +41,18 @@
           upgrade. Got: {{ ne_link.stat.lnk_target | default('not a link') }}
         quiet: true
 
+    - name: List what is left in the install dir
+      ansible.builtin.find:
+        paths: /opt/node_exporter
+        file_type: directory
+      register: ne_versions
+
+    - name: Only the superseded version was removed
+      ansible.builtin.assert:
+        that: ne_versions.files | map(attribute='path') | map('basename') | sort == ['keep-me', 'v1.12.1']
+        fail_msg: "Left in /opt/node_exporter: {{ ne_versions.files | map(attribute='path') | list }}"
+        quiet: true
+
     - name: The textfile-collector directory exists and is writable by the exporter
       ansible.builtin.stat:
         path: "{{ node_exporter_textfile_dir }}"

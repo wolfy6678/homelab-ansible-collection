@@ -43,3 +43,26 @@
     remove_orphans: true
     wait: true
     wait_timeout: 600
+
+# Each release leaves its predecessor's image behind (2.8 GB for the admin).
+# Only the images pinned here: the ones NOMAD pulls for its apps are its own.
+- name: List the images on this host
+  ansible.builtin.command:
+    argv: [docker, image, ls, --format, !unsafe "{{.Repository}}:{{.Tag}}"]
+  register: project_nomad_images
+  changed_when: false
+  check_mode: false
+
+- name: Remove superseded NOMAD images
+  community.docker.docker_image_remove:
+    name: "{{ item }}"
+  loop: >-
+    {{ project_nomad_images.stdout_lines
+       | select('match', '^(' ~ project_nomad_pinned_images | map('regex_replace', ':[^:/]+$', '') | map('regex_escape') | join('|') ~ '):')
+       | reject('in', project_nomad_pinned_images)
+       | reject('search', ':<none>$') | list }}
+  vars:
+    project_nomad_pinned_images:
+      - "ghcr.io/crosstalk-solutions/project-nomad:v{{ project_nomad_version }}"
+      - "ghcr.io/crosstalk-solutions/project-nomad-disk-collector:v{{ project_nomad_disk_collector_version }}"
+      - "{{ project_nomad_dozzle_image }}"

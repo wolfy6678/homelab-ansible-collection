@@ -3,6 +3,21 @@
 All notable changes to this collection are documented here. This project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-24
+
+### Changed
+
+- **Upgrades no longer leave the old version behind.** `alloy`, `loki`,
+  `prometheus`, `node_exporter`, `gatus`, `actualbudget` and `headscale`'s
+  fail2ban exporter remove superseded version directories from their install
+  directory once the current one is running. To roll back, pin the older version
+  and re-run; it is downloaded again.
+- `gatus` also removes other `/usr/local/go-<version>` toolchains, and its Go
+  build cache after each build. Go installed at `/usr/local/go` is not touched.
+- `project_nomad` removes superseded images of the admin, disk collector and
+  Dozzle. Images NOMAD pulls for its own apps are left alone.
+- `unattended_upgrades` empties the apt download cache weekly.
+
 ## [1.5.0] - 2026-12-24
 
 ### Changed

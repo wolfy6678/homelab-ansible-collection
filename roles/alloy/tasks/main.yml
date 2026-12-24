@@ -109,3 +109,19 @@
   retries: 20
   delay: 3
   until: alloy_ready.status == 200
+
+- name: Find superseded Alloy versions
+  ansible.builtin.find:
+    paths: "{{ alloy_install_dir }}"
+    patterns: "v[0-9]*"
+    excludes: "{{ alloy_version }}"
+    file_type: directory
+  register: alloy_superseded
+
+- name: Remove superseded Alloy versions
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ alloy_superseded.files }}"
+  loop_control:
+    label: "{{ item.path }}"

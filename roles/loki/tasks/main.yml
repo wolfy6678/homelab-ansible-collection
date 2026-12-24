@@ -76,3 +76,19 @@
   retries: 30
   delay: 5
   until: loki_ready.status == 200
+
+- name: Find superseded Loki versions
+  ansible.builtin.find:
+    paths: "{{ loki_install_dir }}"
+    patterns: "v[0-9]*"
+    excludes: "{{ loki_version }}"
+    file_type: directory
+  register: loki_superseded
+
+- name: Remove superseded Loki versions
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ loki_superseded.files }}"
+  loop_control:
+    label: "{{ item.path }}"
