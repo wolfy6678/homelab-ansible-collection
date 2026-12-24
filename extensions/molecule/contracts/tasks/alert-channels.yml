@@ -1,0 +1,58 @@
+---
+# Renders the gatus and grafana alerting config for one combination of channels
+# (`channels`, from verify.yml) and checks it alerts on exactly those.
+
+- name: Load the gatus and grafana defaults
+  ansible.builtin.include_vars:
+    file: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}/roles/{{ item }}/defaults/main.yml"
+  loop: [gatus, grafana]
+
+- name: Set the channels under test
+  ansible.builtin.set_fact:
+    gatus_port: 8080
+    gatus_endpoints: [{name: thing, url: "http://192.168.50.50"}]
+    gatus_certificate_base_domain: example.com
+    gatus_certificate_sites: [wiki]
+    gatus_discord_webhook_url: "{{ channels.discord }}"
+    gatus_telegram_bot_token: "{{ channels.token }}"
+    gatus_telegram_chat_id: "{{ channels.chat }}"
+    grafana_discord_webhook_url: "{{ channels.discord }}"
+    grafana_telegram_bot_token: "{{ channels.token }}"
+    grafana_telegram_chat_id: "{{ channels.chat }}"
+
+- name: Render both configs
+  ansible.builtin.template:
+    src: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}/roles/{{ item }}"
+    dest: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/{{ channels.name }}-{{ item | basename }}.yml"
+    mode: "0600"
+  loop:
+    - gatus/templates/config.yaml.j2
+    - grafana/templates/alerting.yml.j2
+
+- name: Read both configs back
+  ansible.builtin.slurp:
+    src: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/{{ channels.name }}-{{ item }}.j2.yml"
+  loop: [config.yaml, alerting.yml]
+  register: alert_configs
+
+- name: Exactly the configured channels appear
+  vars:
+    gatus: "{{ alert_configs.results[0].content | b64decode | from_yaml }}"
+    grafana: "{{ alert_configs.results[1].content | b64decode | from_yaml }}"
+    receivers: "{{ grafana.contactPoints[0].receivers or [] }}"
+  ansible.builtin.assert:
+    that:
+      - gatus.alerting | default({}) | list == channels.expect
+      # Service checks and certificate checks alike.
+      - gatus.endpoints | length == 2
+      - gatus.endpoints[0].alerts | default([]) | map(attribute='type') | list == channels.expect
+      - gatus.endpoints[1].alerts | default([]) | map(attribute='type') | list == channels.expect
+      - grafana_alerting_enabled | bool == (channels.expect | length > 0)
+      - receivers | map(attribute='type') | list == channels.expect
+      - grafana.policies[0].receiver == grafana.contactPoints[0].name
+      # Grafana documents chatid as a string, so an integer must become one.
+      - >-
+        'telegram' not in channels.expect
+        or (receivers | last).settings.chatid is string
+    fail_msg: "Wrong alert channels for '{{ channels.name }}': {{ gatus.alerting | default({}) | list }}, {{ receivers }}"
+    quiet: true

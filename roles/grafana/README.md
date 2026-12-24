@@ -12,7 +12,7 @@ repository.
   Proxmox, Service Uptime (Gatus SLOs and certificate expiry), Backups,
   OPNsense, Headscale VPN, and — only when Loki is configured — OPNsense
   Security and Homelab Logs.
-- Optionally, **alert rules and a Discord contact point**.
+- Optionally, **alert rules and a Discord and/or Telegram contact point**.
 
 ## Required variables
 
@@ -22,14 +22,18 @@ need not be mirrored back.
 
 ## Alerting
 
-Set `grafana_discord_webhook_url` to enable. These are the infrastructure
+Set `grafana_discord_webhook_url`, or `grafana_telegram_bot_token` plus
+`grafana_telegram_chat_id`, or all three to enable. These are the infrastructure
 failures Gatus cannot see: host down, root filesystem over 85%, memory over 92%
 for 30 minutes, a backup stale beyond 36 hours or exiting non-zero, a
 certificate inside 14 days, a disk failing SMART. Thresholds are the
 `grafana_alert_*` variables. Empty disables alerting and removes the
 provisioning file.
 
-Anyone holding the webhook URL can post to the channel, so vault-encrypt it.
+Anyone holding the webhook URL can post to the channel, and the bot token
+controls the bot, so vault-encrypt both. Create the bot with @BotFather and send
+it `/start`, because a bot cannot message you first. Your chat id is
+`message.chat.id` in `https://api.telegram.org/bot<TOKEN>/getUpdates`.
 
 ## Serving behind a reverse proxy
 

@@ -1,21 +1,30 @@
 # Managed by Ansible — do not edit on the host
-# Grafana alerting: Discord contact point + notification policy + alert rules.
+# Grafana alerting: contact point + notification policy + alert rules.
 # Infrastructure-level alerts only — service up/down alerting is Gatus's job
-# (it Discord-alerts directly), so no rule here duplicates it.
+# (it alerts directly), so no rule here duplicates it.
 apiVersion: 1
 
 contactPoints:
   - orgId: 1
-    name: discord
+    name: {{ grafana_alert_contact_point }}
     receivers:
+{% if grafana_discord_webhook_url %}
       - uid: discord-homelab
         type: discord
         settings:
           url: {{ grafana_discord_webhook_url | to_json }}
+{% endif %}
+{% if grafana_telegram_enabled | bool %}
+      - uid: telegram-homelab
+        type: telegram
+        settings:
+          bottoken: {{ grafana_telegram_bot_token | to_json }}
+          chatid: {{ grafana_telegram_chat_id | string | to_json }}
+{% endif %}
 
 policies:
   - orgId: 1
-    receiver: discord
+    receiver: {{ grafana_alert_contact_point }}
     group_by: ["alertname"]
     group_wait: 30s
     group_interval: 5m

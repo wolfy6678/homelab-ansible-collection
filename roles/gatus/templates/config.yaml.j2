@@ -12,14 +12,25 @@ storage:
   type: sqlite
   path: {{ (gatus_data_dir ~ '/data.db') | to_json }}
 
-{% if gatus_discord_webhook_url is defined %}
+{% if gatus_alert_types %}
 alerting:
+{% if 'discord' in gatus_alert_types %}
   discord:
     webhook-url: {{ gatus_discord_webhook_url | to_json }}
     default-alert:
       send-on-resolved: true
       failure-threshold: {{ gatus_alert_failure_threshold | to_json }}
       success-threshold: {{ gatus_alert_success_threshold | to_json }}
+{% endif %}
+{% if 'telegram' in gatus_alert_types %}
+  telegram:
+    token: {{ gatus_telegram_bot_token | to_json }}
+    id: {{ gatus_telegram_chat_id | string | to_json }}
+    default-alert:
+      send-on-resolved: true
+      failure-threshold: {{ gatus_alert_failure_threshold | to_json }}
+      success-threshold: {{ gatus_alert_success_threshold | to_json }}
+{% endif %}
 
 {% endif %}
 endpoints:
@@ -32,9 +43,11 @@ endpoints:
 {% for condition in endpoint.conditions | default(["[STATUS] == 200"]) %}
       - {{ condition | to_json }}
 {% endfor %}
-{% if gatus_discord_webhook_url is defined %}
+{% if gatus_alert_types %}
     alerts:
-      - type: discord
+{% for type in gatus_alert_types %}
+      - type: {{ type }}
+{% endfor %}
 {% endif %}
 {% endfor %}
 {% if gatus_certificate_base_domain %}
@@ -48,9 +61,11 @@ endpoints:
     interval: {{ gatus_certificate_check_interval | to_json }}
     conditions:
       - {{ ('[CERTIFICATE_EXPIRATION] > ' ~ gatus_certificate_min_validity) | to_json }}
-{% if gatus_discord_webhook_url is defined %}
+{% if gatus_alert_types %}
     alerts:
-      - type: discord
+{% for type in gatus_alert_types %}
+      - type: {{ type }}
+{% endfor %}
 {% endif %}
 {% endfor %}
 {% endif %}

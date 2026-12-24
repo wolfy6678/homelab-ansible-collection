@@ -54,11 +54,11 @@
     mode: "0640"
   notify: Restart grafana
 
-# Alerting: Discord contact point + notification policy + infrastructure alert
-# rules, file-provisioned. Gated on the webhook being set. NB provisioning is
-# additive — removing the file stops managing the resources but does not delete
+# Alerting: contact point (Discord and/or Telegram), notification policy and
+# infrastructure alert rules, file-provisioned. Gated on a channel being set. NB
+# provisioning is additive — removing the file stops managing the resources but does not delete
 # ones already in Grafana's DB (delete them in the Alerting UI if disabling).
-- name: Provision Grafana alerting (Discord contact point + rules)
+- name: Provision Grafana alerting (contact point + rules)
   ansible.builtin.template:
     src: alerting.yml.j2
     dest: /etc/grafana/provisioning/alerting/homelab.yml
@@ -66,14 +66,14 @@
     group: grafana
     mode: "0640"
   no_log: true
-  when: grafana_discord_webhook_url | length > 0
+  when: grafana_alerting_enabled | bool
   notify: Restart grafana
 
-- name: Remove Grafana alerting provisioning (no webhook set)
+- name: Remove Grafana alerting provisioning (no channel set)
   ansible.builtin.file:
     path: /etc/grafana/provisioning/alerting/homelab.yml
     state: absent
-  when: grafana_discord_webhook_url | length == 0
+  when: not grafana_alerting_enabled | bool
   notify: Restart grafana
 
 - name: Create the provisioned dashboards directory

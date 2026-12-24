@@ -22,14 +22,29 @@ grafana_prometheus_url: "http://localhost:9090"
 grafana_loki_url: "http://localhost:3100"
 
 # --- Alerting (optional) -------------------------------------------------------
-# File-provisioned alert rules + a Discord contact point, complementing the
+# File-provisioned alert rules + a contact point, complementing the
 # Gatus service-down alerts with the infrastructure failures Gatus can't see:
 # host down, disk/memory pressure, stale/failed backups, expiring certificates,
-# failing disks. Set grafana_discord_webhook_url (vault-encrypt it in
-# group_vars/monitoring/main.yml — anyone with the URL can post to the channel)
-# to enable; empty disables + removes the provisioning file. A separate channel
-# from the Gatus webhook is nicer but the same one works fine.
+# failing disks. Set Discord, Telegram or both to enable (vault-encrypt the
+# secrets in group_vars/monitoring/main.yml); with neither, the provisioning
+# file is removed.
+#
+# Discord webhook URL — anyone with it can post to the channel. A separate
+# channel from the Gatus webhook is nicer but the same one works fine.
 grafana_discord_webhook_url: ""
+# Telegram bot token (from @BotFather — it controls the bot) and chat id. Send
+# the bot /start first: a bot cannot message you until you have.
+grafana_telegram_bot_token: ""
+grafana_telegram_chat_id: ""
+
+# Derived from the above; not meant to be set.
+grafana_telegram_enabled: >-
+  {{ grafana_telegram_bot_token | length > 0 and grafana_telegram_chat_id | string | length > 0 }}
+grafana_alerting_enabled: >-
+  {{ grafana_discord_webhook_url | length > 0 or grafana_telegram_enabled | bool }}
+# Stays "discord" whenever Discord is on, so adding Telegram to an existing
+# install extends its contact point instead of orphaning it in Grafana's DB.
+grafana_alert_contact_point: "{{ 'discord' if grafana_discord_webhook_url else 'telegram' }}"
 # Rule thresholds (templates/alerting.yml.j2).
 grafana_alert_disk_percent: 85 # root filesystem used %, for 15m
 grafana_alert_memory_percent: 92 # memory used %, for 30m

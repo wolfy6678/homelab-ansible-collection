@@ -58,10 +58,18 @@ and it is monitored automatically; the whole group is skipped when there is no
 Checks fail below `gatus_certificate_min_validity` (240h). Caddy renews about 30
 days out, so ten days left means renewal is broken.
 
-## Discord alerting
+## Alerting
 
-Set `gatus_discord_webhook_url` (vault-encrypted — anyone with it can post to
-the channel) to alert on every endpoint after
+Set either or both:
+
+- **Discord**: `gatus_discord_webhook_url` (vault-encrypted — anyone with it can
+  post to the channel).
+- **Telegram**: `gatus_telegram_bot_token` (vault-encrypted — it controls the
+  bot) and `gatus_telegram_chat_id`. Create the bot with @BotFather and send it
+  `/start`, because a bot cannot message you first. Your chat id is
+  `message.chat.id` in `https://api.telegram.org/bot<TOKEN>/getUpdates`.
+
+Every endpoint then alerts on each configured channel after
 `gatus_alert_failure_threshold` consecutive failures, with a recovery
 notification after `gatus_alert_success_threshold` successes.
 

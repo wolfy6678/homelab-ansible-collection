@@ -26,7 +26,7 @@ it walks from a bare Proxmox host to a running homelab, and
 ## Installation
 
 ```bash
-ansible-galaxy collection install git+https://github.com/wolfy6678/homelab-ansible-collection.git,v1.3.0
+ansible-galaxy collection install git+https://github.com/wolfy6678/homelab-ansible-collection.git,v1.4.0
 ```
 
 Or pin it in a `requirements.yml`:
@@ -35,7 +35,7 @@ Or pin it in a `requirements.yml`:
 collections:
   - name: https://github.com/wolfy6678/homelab-ansible-collection.git
     type: git
-    version: v1.3.0
+    version: v1.4.0
 ```
 
 ```bash
@@ -111,7 +111,7 @@ rather than half-configuring a host.
 | [`prometheus`](roles/prometheus) | Prometheus server plus `prometheus-pve-exporter`, scrape config derived from inventory |
 | [`loki`](roles/loki) | Grafana Loki log store |
 | [`alloy`](roles/alloy) | Grafana Alloy log collector — journald everywhere, plus an OPNsense syslog/Suricata pipeline with GeoIP enrichment |
-| [`grafana`](roles/grafana) | Grafana with provisioned datasources, nine starter dashboards and optional Discord alerting |
+| [`grafana`](roles/grafana) | Grafana with provisioned datasources, nine starter dashboards and optional Discord/Telegram alerting |
 | [`gatus`](roles/gatus) | Gatus uptime monitoring, built from source, exporting Prometheus metrics |
 | [`monitoring_trmnl`](roles/monitoring_trmnl) | Opt-in push of a compact infra-health summary to a TRMNL e-ink plugin webhook |
 
@@ -136,7 +136,7 @@ straight from git:
 
 ```hcl
 module "lxc" {
-  source   = "git::https://github.com/wolfy6678/homelab-ansible-collection.git//terraform/modules/lxc?ref=v1.3.0"
+  source   = "git::https://github.com/wolfy6678/homelab-ansible-collection.git//terraform/modules/lxc?ref=v1.4.0"
   for_each = var.lxcs
 
   hostname        = each.key

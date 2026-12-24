@@ -18,6 +18,18 @@ gatus_default_interval: 60s
 gatus_alert_failure_threshold: 3
 gatus_alert_success_threshold: 2
 
+# Telegram alerting — optional, alongside or instead of Discord. Set
+# gatus_telegram_bot_token (from @BotFather; vault-encrypt it — the token
+# controls the bot) and gatus_telegram_chat_id in group_vars/gatus/main.yml to
+# enable. Send the bot /start first: a bot cannot message you until you have.
+gatus_telegram_bot_token: ""
+gatus_telegram_chat_id: ""
+
+# The channels every endpoint alerts on — derived from what is configured.
+gatus_alert_types: >-
+  {{ (['discord'] if gatus_discord_webhook_url | default('') else [])
+     + (['telegram'] if gatus_telegram_bot_token and gatus_telegram_chat_id else []) }}
+
 # Go toolchain version used to build Gatus from source.
 # Must satisfy the go directive in Gatus's go.mod (currently go 1.26.3).
 gatus_go_version: "1.26.11"
@@ -40,7 +52,7 @@ gatus_certificate_sites: >-
 gatus_certificate_base_domain: >-
   {{ (hostvars[groups['caddy'][0]].caddy_base_domain | default(''))
      if (groups['caddy'] | default([])) else '' }}
-# Fail (and Discord-alert, when the webhook is set) once a cert has less than
+# Fail (and alert, when a channel is set) once a cert has less than
 # this validity left. Caddy renews ~30 days out, so 10 days = renewal broken.
 # The endpoint entries themselves are rendered by config.yaml.j2 (a
 # `certificates` group appended after gatus_endpoints).

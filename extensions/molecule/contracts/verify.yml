@@ -207,6 +207,23 @@
           Homepage untouched. Got: {{ item }}
         quiet: true
 
+- name: Alert channels render only what is configured
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Render and check each combination of channels
+      ansible.builtin.include_tasks: tasks/alert-channels.yml
+      loop:
+        - {name: none, discord: "", token: "", chat: "", expect: []}
+        - {name: token-only, discord: "", token: "123:abc", chat: "", expect: []}
+        - {name: discord, discord: "https://discord.example/hook", token: "", chat: "", expect: [discord]}
+        # An unquoted chat id in group_vars arrives as an integer.
+        - {name: telegram, discord: "", token: "123:abc", chat: 987654321, expect: [telegram]}
+        - {name: both, discord: "https://discord.example/hook", token: "123:abc", chat: "-100987", expect: [discord, telegram]}
+      loop_control:
+        loop_var: channels
+        label: "{{ channels.name }}"
+
 - name: Preflight assertions fail with an instruction, not a stack trace
   hosts: localhost
   gather_facts: false

@@ -3,6 +3,15 @@
 All notable changes to this collection are documented here. This project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-24
+
+### Added
+
+- **Telegram alerting for `gatus` and `grafana`**, alongside or instead of
+  Discord. Set `gatus_telegram_bot_token` + `gatus_telegram_chat_id`, and
+  `grafana_telegram_bot_token` + `grafana_telegram_chat_id`. Both are off by
+  default, and existing Discord setups render the same config as before.
+
 ## [1.3.0] - 2026-11-16
 
 ### Changed
