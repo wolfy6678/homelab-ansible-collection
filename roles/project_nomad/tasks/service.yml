@@ -48,7 +48,7 @@
 # Only the images pinned here: the ones NOMAD pulls for its apps are its own.
 - name: List the images on this host
   ansible.builtin.command:
-    argv: [docker, image, ls, --format, !unsafe "{{.Repository}}:{{.Tag}}"]
+    argv: [docker, image, ls, --format, "{{ '{{.Repository}}:{{.Tag}}' }}"]
   register: project_nomad_images
   changed_when: false
   check_mode: false
