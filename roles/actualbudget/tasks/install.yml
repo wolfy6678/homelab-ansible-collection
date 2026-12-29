@@ -1,8 +1,5 @@
 ---
-# build-essential and python3 are node-gyp's toolchain. better-sqlite3, bcrypt
-# and argon2 normally fetch prebuilt binaries, but fall back to compiling from
-# source when no prebuild matches the Node ABI — without these the npm install
-# then fails deep inside a gyp log.
+# For node-gyp, when a dependency has no prebuilt binary.
 - name: Install OS dependencies
   ansible.builtin.apt:
     name:
@@ -12,8 +9,6 @@
     state: present
     update_cache: true
 
-# The setup script writes a deb822 nodesource.sources (older versions wrote
-# nodesource.list, which never appears now and made this rerun every time).
 - name: Add NodeSource Node.js repository  # noqa: command-instead-of-module
   ansible.builtin.shell:
     cmd: set -o pipefail; curl -fsSL https://deb.nodesource.com/setup_{{ actualbudget_nodejs_major }}.x | bash -
@@ -40,8 +35,6 @@
     state: directory
     mode: "0755"
 
-# Installed as root into a root-owned tree, so the service user can run the
-# code but not rewrite it. production: skip devDependencies.
 - name: Install the Actual sync server
   community.general.npm:
     name: "@actual-app/sync-server"

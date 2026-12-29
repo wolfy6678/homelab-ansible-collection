@@ -1,92 +1,46 @@
 ---
-# Actual Budget sync server — the npm package @actual-app/sync-server, which
-# also serves the web UI (it depends on @actual-app/web). Installed natively
-# with npm into a versioned directory and run by systemd.
-#
-# Upgrades happen by bumping this pin: the install dir is keyed on it, so a new
-# version lands beside the old one and the symlink flips across. Actual
-# releases monthly as YY.M.patch; the package needs Node >= 22.
+# Needs Node >= 22.
 actualbudget_version: 26.9.0
 actualbudget_user: actualbudget
 actualbudget_install_root: /opt/actualbudget
 actualbudget_install_dir: "{{ actualbudget_install_root }}/{{ actualbudget_version }}"
 
-# Holds server-files/ (the account db: password hash, sessions) and
-# user-files/ (every budget file synced from a client). This is the one path
-# to back up — add it to backup_default_paths.
+# The path to back up.
 actualbudget_data_dir: /var/lib/actualbudget
 
 actualbudget_port: 5006
-# Actual's own default is "::", which fails with EAFNOSUPPORT in a container
-# whose kernel has IPv6 disabled. 0.0.0.0 works everywhere; set "::" if you
-# want the server reachable over IPv6 too.
+# Not Actual's "::", which fails without IPv6.
 actualbudget_hostname: 0.0.0.0
 
-# NodeSource major version. The sync server declares engines ">=22"; Homepage
-# uses the same repo, so co-locating the two on one container is fine.
 actualbudget_nodejs_major: 22
 
-# Upload limits in MB. A budget file is uploaded whole on every sync reset, and
-# a few years of transactions with attachments passes Actual's 20 MB default
-# sooner than you'd expect — the client then fails with an opaque "file too
-# large" sync error. Encrypted files are larger for the same budget.
+# In MB.
 actualbudget_upload_file_sync_size_limit_mb: 20
 actualbudget_upload_sync_encrypted_file_sync_size_limit_mb: 50
 actualbudget_upload_file_size_limit_mb: 20
 
-# Proxies whose X-Forwarded-For is believed, as CIDRs. Empty keeps Actual's own
-# default (the private ranges), which already covers a Caddy container on the
-# LAN — the login rate limiter then keys on the real client rather than on
-# Caddy. Narrow it to the Caddy host if you want to be strict:
-#   actualbudget_trusted_proxies:
-#     - "{{ hostvars[groups['caddy'][0]].ansible_host }}/32"
+# CIDRs. Empty = Actual's default, the private ranges.
 actualbudget_trusted_proxies: []
 
-# The server password, set ONCE through Actual's bootstrap API on first run and
-# never reconciled afterwards. It is what unlocks the server, not a budget's
-# end-to-end encryption key; that one is set per budget in the client and never
-# touches the server.
-#
-# Changing it in the UI is safe UNLESS the role also logs in to the API — i.e.
-# actualbudget_bank_sync_secrets is non-empty, or OpenID is being switched off.
-# Those runs then fail at login until the vault matches the UI again.
+# Set once on first run. If you change it in the UI, change it here too.
 actualbudget_server_password: >-
   {{ undef(hint='Set actualbudget_server_password to the Actual server password (vault-encrypt it in group_vars/actualbudget/main.yml)') }}
 
-# --- OpenID / SSO --------------------------------------------------------------
-# Off by default. When on, the settings are written to a root-only env file
-# AFTER the password bootstrap, and the restart makes Actual add OpenID as the
-# active login method. The password is kept (inactive) rather than replaced,
-# which is what lets the role keep logging in to the API afterwards.
-#
-# THE FIRST USER TO LOG IN THROUGH OPENID BECOMES THE SERVER OWNER, PERMANENTLY.
-# Log in yourself straight after the run that enables it.
-#
-# Switching it off again (true -> false) is reconciled too: the role removes
-# the env file, restarts, and calls Actual's /openid/disable with the server
-# password. That DELETES every OpenID user and their budget access grants —
-# it is Actual's own "switch to password" action, not a soft toggle. Removing
-# the env file by hand instead would leave OpenID active with no config, and
-# nobody could log in through the UI.
+# --- OpenID / SSO ---
+# THE FIRST USER TO LOG IN BECOMES THE OWNER, PERMANENTLY. Switching this off
+# again deletes every OpenID user and their budget access.
 actualbudget_openid_enabled: false
-# The issuer URL; Actual appends /.well-known/openid-configuration itself.
 actualbudget_openid_discovery_url: >-
   {{ undef(hint='Set actualbudget_openid_discovery_url to your identity provider issuer URL') }}
 actualbudget_openid_client_id: >-
   {{ undef(hint='Set actualbudget_openid_client_id to the OpenID client ID for Actual') }}
 actualbudget_openid_client_secret: >-
   {{ undef(hint='Set actualbudget_openid_client_secret to the OpenID client secret (vault-encrypt it)') }}
-# openid, or oauth2 for providers that are OAuth2-only (e.g. GitHub).
+# openid or oauth2
 actualbudget_openid_auth_method: openid
-# Hides the password option from the login screen. It does NOT disable the
-# password: /account/login still accepts it (the role relies on that), so keep
-# it strong and vaulted.
+# Only hides the password option: the password still works.
 actualbudget_openid_enforce: false
 
-# The public URL users reach Actual on; the provider must allow
-# <this>/openid/callback as a redirect URI. Derived from the Caddy host's
-# caddy_base_domain and the name of Actual's caddy_sites entry, so it tracks a
-# domain rename; with no caddy group it must be set explicitly.
 actualbudget_caddy_site_name: budget
 actualbudget_caddy_domain: >-
   {{ (hostvars[groups['caddy'][0]].caddy_base_domain | default(''))
@@ -96,100 +50,53 @@ actualbudget_openid_server_hostname: >-
      if actualbudget_caddy_domain
      else undef(hint='Set actualbudget_openid_server_hostname to the public https:// URL of Actual') }}
 
-# --- Bank sync credentials ----------------------------------------------------
-# Server-wide secrets for Actual's bank-sync providers, as {name: value}. Names
-# are Actual's own and passed through verbatim: gocardless_secretId,
-# gocardless_secretKey, pluggyai_clientId, pluggyai_clientSecret,
-# enablebanking_applicationId, enablebanking_secretKey, ...
-#
-# Create-only: the API can say a secret exists but never returns its value, so
-# one that exists is left alone — rotating a key in the UI is never undone,
-# and rotating it here means deleting it in the UI first. SimpleFIN's setup
-# token is single-use, so vault the access key it is exchanged for instead: see
-# the README.
+# --- Bank sync ---
+# {name: value}, Actual's own names. Create-only.
 actualbudget_bank_sync_secrets: {}
 
-# --- Scheduled bank sync ------------------------------------------------------
-# Actual's own "Automatic syncing" only runs while a client is open. Set a
-# systemd OnCalendar expression here to sync every linked account from the
-# server instead, using Actual's CLI. Empty = off (and removes the timer).
-# Banks cap how often accounts can be fetched, so a few times a day is plenty.
+# systemd OnCalendar. Empty = off.
 actualbudget_bank_sync_schedule: ""
 actualbudget_bank_sync_random_delay: 10min
-# The budget to sync: Settings > Advanced > Sync ID in the client.
+# Settings > Advanced > Sync ID.
 actualbudget_bank_sync_budget_id: >-
   {{ undef(hint='Set actualbudget_bank_sync_budget_id to the Sync ID from Settings > Advanced in Actual') }}
-# Only for a budget with end-to-end encryption turned on (vault-encrypt it).
-# Setting it puts the key on the server, which is what E2EE otherwise avoids.
 actualbudget_bank_sync_encryption_password: ""
-# node_exporter's textfile directory. Each run writes its outcome there for the
-# grafana role's bank sync alerts. Empty = no metrics.
 actualbudget_bank_sync_textfile_dir: "{{ node_exporter_textfile_dir | default('') }}"
 
-# --- Telegram alerts ----------------------------------------------------------
-# Budget messages from a daily timer: spending that is ahead of the month, yearly
-# bills coming up, and a weekly summary. On once both the token (from @BotFather)
-# and the chat id are set; clearing either removes it again. Vault-encrypt the
-# token, and send the bot /start first.
-#
-# Telegram stores what it is sent. Messages carry category and schedule names
-# with amounts, never payees or single transactions.
+# --- Telegram alerts ---
+# On once the token and chat id are set. Telegram keeps what it is sent.
 actualbudget_alerts_telegram_bot_token: ""
 actualbudget_alerts_telegram_chat_id: ""
-# Derived from the above; not meant to be set.
 actualbudget_alerts_enabled: >-
   {{ actualbudget_alerts_telegram_bot_token | length > 0
      and actualbudget_alerts_telegram_chat_id | string | length > 0 }}
-# When to check (systemd OnCalendar, in the time zone below). Best a little after
-# a bank sync.
 actualbudget_alerts_schedule: "*-*-* 09:00"
 actualbudget_alerts_timezone: Etc/UTC
-# The budget's Sync ID, and its end-to-end encryption password if it has one.
 actualbudget_alerts_budget_id: "{{ actualbudget_bank_sync_budget_id }}"
 actualbudget_alerts_encryption_password: "{{ actualbudget_bank_sync_encryption_password }}"
 actualbudget_alerts_currency_symbol: "£"
-# First day of your month, 1-28. With 26, a month runs from the 26th to the 25th
-# and uses the target of the month it ends in.
+# 1-28
 actualbudget_alerts_month_start_day: 1
-# Categories to warn about when a share of the target (each of the levels, in
-# percent) is spent before that share of the month has gone. Once per level a month.
+# Warn when spending is ahead of the month at these percentages of the target.
 actualbudget_alerts_pace_categories: []
 actualbudget_alerts_pace_levels: [50, 80, 100]
-# Days of notice for schedules that repeat yearly.
 actualbudget_alerts_yearly_bill_days: 14
-# The weekly summary: which day (empty = never) and which categories. One that
-# isn't in the pace list only shows in a week with spending, and {name: emoji}
-# in icons sets the emoji beside it.
+# Empty = no summary.
 actualbudget_alerts_summary_day: Sunday
 actualbudget_alerts_summary_categories: "{{ actualbudget_alerts_pace_categories }}"
 actualbudget_alerts_icons: {}
-# Categories the summary counts as still to sort, besides having none at all.
 actualbudget_alerts_unsorted_categories: []
-# Say when something in actualbudget_config was edited in the app, or can't be
-# applied (a category it names was renamed, say). Once for each.
 actualbudget_alerts_config_edits: "{{ actualbudget_config | length > 0 }}"
 
-# --- The budget itself --------------------------------------------------------
-# Payee names, rules, tags, schedules, targets and a monthly report page as data,
-# applied on every run. Empty = off. The README has the format. Accounts and
-# categories are looked up, not created: make those in the app.
-#
-# An edit made in the app to something in here is kept and reported, until that part
-# of the config changes: then the config wins. The monthly page always follows the
-# config. What is only in the app is left alone. A rule is deleted when it leaves
-# the config; tags, schedules and targets aren't, since history hangs off them.
+# --- The budget itself ---
+# See the README. Empty = off.
 actualbudget_config: {}
-# The budget's Sync ID, and its end-to-end encryption password if it has one.
 actualbudget_config_budget_id: "{{ actualbudget_bank_sync_budget_id }}"
 actualbudget_config_encryption_password: "{{ actualbudget_bank_sync_encryption_password }}"
-# These decide which month counts as the current one, the first to get targets.
 actualbudget_config_timezone: "{{ actualbudget_alerts_timezone }}"
 actualbudget_config_month_start_day: "{{ actualbudget_alerts_month_start_day }}"
-# Also apply it from a systemd timer on the first day of each month, so targets and
-# the report page move on without a playbook run.
+# Also apply it on the first day of each month.
 actualbudget_config_monthly: false
-# Derived from the above; not meant to be set.
 actualbudget_config_timer_enabled: "{{ actualbudget_config_monthly | bool and actualbudget_config | length > 0 }}"
-# A full export goes here before each run that changes something. The newest ten
-# are kept. It holds every transaction, so only the service user can read it.
+# Before each run that changes something. The newest ten are kept.
 actualbudget_config_backup_dir: /var/backups/actualbudget

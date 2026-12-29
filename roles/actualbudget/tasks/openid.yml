@@ -1,9 +1,5 @@
 ---
-# Actual reads the ACTUAL_OPENID_* variables at startup and, when they are
-# present, (re)bootstraps OpenID and makes it the active login method. The unit
-# loads them from this file with EnvironmentFile=-, so the file's presence is
-# the switch. Root-only: it carries the client secret, and Environment= lines
-# in the unit itself would be readable by anyone via `systemctl show`.
+# Root-only: it holds the client secret.
 - name: Write the OpenID environment file
   ansible.builtin.template:
     src: openid.env.j2
@@ -15,8 +11,7 @@
   notify: Restart actualbudget
   no_log: true
 
-# Removing the file only stops OpenID being re-bootstrapped on start; the
-# method stays active in the account db until api.yml calls /openid/disable.
+# OpenID stays active until api.yml calls /openid/disable.
 - name: Remove the OpenID environment file
   ansible.builtin.file:
     path: /etc/actualbudget/openid.env

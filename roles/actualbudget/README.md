@@ -211,7 +211,8 @@ actualbudget_config:
 - Once something is in the config, the config owns it, even if it was made in the
   app first. A rule that leaves the config is deleted. Tags, schedules and targets
   stay, and so does everything if `actualbudget_config` is emptied.
-- Leave out `rollover` to manage it in the app.
+- Leave out `rollover` to manage it in the app. Whether a schedule posts its
+  payments by itself is always set in the app.
 - `other_accounts` (`spending`, `income`, `income_from`, `leave`: category names)
   sets aside categorised transactions from accounts that aren't in `own_accounts`.
 - The config usually holds account numbers and shop names, so keep it private.
@@ -222,6 +223,7 @@ The current month follows `actualbudget_alerts_month_start_day`.
 
 An edit in the app to something the config covers is kept, and listed as `kept` in
 the playbook output. It gives way only when you change that same part of the config.
+One that runs to the last month is carried on into new months.
 The monthly page is the exception: it always follows the config, apart from where
 its cards are.
 
@@ -255,7 +257,9 @@ removed; to roll back, set the pin back and re-run.
 
 Everything lives in `actualbudget_data_dir` (`/var/lib/actualbudget`):
 `server-files/` holds the account database, and `user-files/` holds every
-synced budget. Add that path to `backup_default_paths`. Clients also keep a
+synced budget. Add that path to `backup_default_paths`. With `actualbudget_config`, add
+`/var/lib/actualbudget-provision/state.json` too: without it, a restored host can't
+tell edits made in the app from changes to the config, and undoes them. Clients also keep a
 full local copy of each budget, so a lost server is recoverable from any
 client. A backup avoids depending on that.
 

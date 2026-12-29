@@ -1,9 +1,4 @@
 ---
-# The steps that need a session: bank sync secrets, and switching OpenID back
-# off. Both log in with the server password, which /account/login accepts even
-# while OpenID is the active (or enforced) method. Nothing here runs — and the
-# password is never checked — unless one of them has work to do.
-
 - name: Probe the active login method
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ actualbudget_port }}/account/needs-bootstrap"
@@ -60,7 +55,7 @@
       changed_when: true
       no_log: true
 
-    # Last, because it deletes every session — including the one above.
+    # Last, because it deletes every session.
     - name: Switch the login method back to password
       ansible.builtin.uri:
         url: "http://127.0.0.1:{{ actualbudget_port }}/openid/disable"

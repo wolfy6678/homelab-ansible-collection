@@ -1,12 +1,7 @@
 ---
-# Runs `actual server bank-sync` from a systemd timer. The CLI opens the budget
-# like any other client, syncs the linked accounts and pushes the result back,
-# so it logs in with the server password.
 - name: Set up the bank sync timer
   when: actualbudget_bank_sync_schedule | length > 0
   block:
-    # Same directory and version as the server: the CLI and server are released
-    # together, and the superseded-version cleanup then covers both.
     - name: Install the Actual CLI
       community.general.npm:
         name: "@actual-app/cli"
@@ -72,7 +67,6 @@
         enabled: false
       when: actualbudget_bank_sync_timer.stat.exists
 
-    # The cache holds a full copy of the budget, so it goes too.
     - name: Remove the bank sync units, scripts, credentials and cached budget
       ansible.builtin.file:
         path: "{{ item }}"
@@ -86,7 +80,7 @@
         - /etc/actualbudget/bank-sync-encryption-password
         - /var/cache/actualbudget-bank-sync
 
-    # Left behind, it would keep ageing and trip the "not syncing" alert.
+    # Left behind, it would trip the "not syncing" alert.
     - name: Remove the bank sync metrics
       ansible.builtin.file:
         path: "{{ actualbudget_bank_sync_textfile_dir }}/actualbudget-bank-sync.prom"

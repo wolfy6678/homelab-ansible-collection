@@ -1,10 +1,7 @@
 ---
-# Budget alerts on Telegram from a daily systemd timer. The script opens the
-# budget through Actual's API library, like any other client, and only reads it.
 - name: Set up the alerts timer
   when: actualbudget_alerts_enabled | bool
   block:
-    # Past the 28th some months have no such day.
     - name: Check the first day of the month
       ansible.builtin.assert:
         that: actualbudget_alerts_month_start_day | int in range(1, 29)
@@ -78,7 +75,6 @@
         enabled: false
       when: actualbudget_alerts_timer.stat.exists
 
-    # The cache holds a full copy of the budget, so it goes too.
     - name: Remove the alerts script, units, config and cached budget
       ansible.builtin.file:
         path: "{{ item }}"

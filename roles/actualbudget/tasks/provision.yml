@@ -1,19 +1,14 @@
 ---
-# Makes the budget itself match actualbudget_config: payee names, rules, tags,
-# schedules, targets and a monthly report page. The script compares first and
-# only writes differences, after a backup.
 - name: Match the budget to actualbudget_config
   when: actualbudget_config | length > 0
   block:
-    # Past the 28th some months have no such day.
     - name: Check the first day of the month
       ansible.builtin.assert:
         that: actualbudget_config_month_start_day | int in range(1, 29)
         fail_msg: actualbudget_config_month_start_day must be from 1 to 28
         quiet: true
 
-    # Here rather than in the config task, whose no_log would hide which variable
-    # is missing.
+    # Here because no_log would hide which variable is missing.
     - name: Check the budget's Sync ID
       ansible.builtin.assert:
         that: actualbudget_config_budget_id | length > 0
@@ -26,9 +21,6 @@
         dest: /usr/local/bin/actualbudget-provision
         mode: "0755"
 
-    # state.json remembers what was applied last. That is how a rule dropped from
-    # the config is told from one made in the app, and an edit in the app from a
-    # change to the config.
     - name: Create the provisioning directories
       ansible.builtin.file:
         path: "{{ item }}"
@@ -72,8 +64,6 @@
         var: actualbudget_provision.stdout_lines
       when: actualbudget_provision.stdout_lines | default([]) | length > 0
 
-# Targets and the monthly page depend on the date, so this moves them on when a
-# new month starts.
 - name: Set up the monthly provisioning timer
   when: actualbudget_config_timer_enabled | bool
   block:
@@ -117,8 +107,7 @@
         - actualbudget-provision.timer
         - actualbudget-provision.service
 
-# The rules, tags and the rest stay in the budget. So does state.json, or a config
-# brought back later wouldn't know its own rules. The copy of the budget goes.
+# state.json stays, so a config brought back later knows its own rules.
 - name: Remove the provisioning script, config and cached budget
   ansible.builtin.file:
     path: "{{ item }}"

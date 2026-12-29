@@ -1,10 +1,5 @@
 ---
-# Actual Budget install: Node.js and the pinned sync server into a versioned
-# dir, then the systemd service, then the one-time server password bootstrap,
-# then OpenID, then everything that goes through the authenticated API. The
-# order is load-bearing: the password must exist before OpenID is switched on
-# (a server that starts with OpenID configured bootstraps straight to it and
-# never gets a password), and the API steps log in with that password.
+# The order matters: the password must exist before OpenID is switched on.
 
 - name: Install Node.js and the Actual sync server
   ansible.builtin.import_tasks: install.yml
@@ -24,8 +19,6 @@
 - name: Configure scheduled bank sync
   ansible.builtin.import_tasks: bank_sync.yml
 
-# Same directory and version as the server: the library and server are released
-# together, and the superseded-version cleanup then covers both.
 - name: Install the Actual API library
   community.general.npm:
     name: "@actual-app/api"
@@ -34,8 +27,9 @@
     production: true
   when: actualbudget_alerts_enabled | bool or actualbudget_config | length > 0
 
-- name: Match the budget to its config
-  ansible.builtin.import_tasks: provision.yml
-
 - name: Configure Telegram alerts
   ansible.builtin.import_tasks: alerts.yml
+
+# Last, so a config that can't be applied stops nothing else.
+- name: Match the budget to its config
+  ansible.builtin.import_tasks: provision.yml

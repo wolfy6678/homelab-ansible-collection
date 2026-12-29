@@ -1,15 +1,11 @@
 ---
-# A fresh server has no password, and until one is set ANYONE who reaches the
-# UI can claim it — so set it at deploy time rather than leaving that window
-# open. Create-only: once bootstrapped, the probe reports it and nothing below
-# runs, so a password changed in the UI is never overwritten.
+# Until a password is set, anyone who reaches the UI can claim the server.
 - name: Probe whether the server password has been set
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ actualbudget_port }}/account/needs-bootstrap"
   register: actualbudget_bootstrap_probe
 
-# /account/bootstrap is rate-limited (5 attempts per 15 minutes), so a run that
-# fails here repeatedly will start getting 429s — wait it out.
+# Rate-limited: 5 attempts per 15 minutes.
 - name: Set the server password
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ actualbudget_port }}/account/bootstrap"

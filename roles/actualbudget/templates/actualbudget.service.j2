@@ -20,7 +20,7 @@ Environment=ACTUAL_UPLOAD_FILE_SIZE_LIMIT_MB={{ actualbudget_upload_file_size_li
 {% if actualbudget_trusted_proxies %}
 Environment=ACTUAL_TRUSTED_PROXIES={{ actualbudget_trusted_proxies | join(',') }}
 {% endif %}
-# OpenID settings, when enabled. Optional (-): absent means password login.
+# - = optional
 EnvironmentFile=-/etc/actualbudget/openid.env
 ExecStart=/usr/local/bin/actual-server
 Restart=on-failure

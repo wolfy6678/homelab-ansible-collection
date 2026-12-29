@@ -1,16 +1,6 @@
 #!/usr/bin/env node
 // Managed by Ansible — do not edit on the host
-// Makes a budget match actualbudget_config: payee names, rules, tags, schedules,
-// targets and a monthly report page. Prints one line per change.
-//
-// An edit made in the app is kept and reported rather than undone: that is when
-// something differs from what was last applied while the config still says the
-// same. If both changed, the config wins. The monthly page always follows it.
-//
-//   actualbudget-provision               back up, then apply
-//   actualbudget-provision --dry-run     only print
-//   actualbudget-provision --pull        print edits made in the app as config
-//   actualbudget-provision --overwrite   apply, undoing edits made in the app
+// Options: --dry-run, --pull (print edits made in the app), --overwrite (undo them)
 'use strict';
 
 const fs = require('node:fs');
@@ -20,12 +10,10 @@ const isNumber = name => /^[\d\s/]{6,}$/.test(name);
 const list = value => (value === undefined ? [] : [].concat(value));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// The name a bank left in the notes: no tags, dates or reference numbers.
 const nameInNotes = notes =>
   (notes || '').replace(/(^|\s)#[\w-]+/g, ' ').split(/\s+/).filter(w => w && !/\d.*\d/.test(w)).join(' ');
 const titleCase = text => text.toLowerCase().replace(/(^|[\s&-])([a-z])/g, (_, before, letter) => before + letter.toUpperCase());
 
-// A rule reduced to what it does, whatever its id or the order of its parts.
 function ruleKey(rule) {
   const value = v => (Array.isArray(v) ? [...v].sort() : v);
   return JSON.stringify([
@@ -38,15 +26,12 @@ function ruleKey(rule) {
 
 const when = (field, op, value) => ({ field, op, value });
 
-// {payee: [...], payee_is: [...], notes: [...]} as rule conditions. `payee` is the
-// bank's own text, which naming a payee doesn't change.
 const matching = m => [
   ...list(m.payee).map(t => when('imported_payee', 'contains', t)),
   ...list(m.payee_is).map(t => when('imported_payee', 'is', t)),
   ...list(m.notes).map(t => when('notes', 'contains', t)),
 ];
 
-// The reverse: which config entry a rule would come from, or null if none could.
 function asConfig(rule, { categoryName, payeeName }) {
   const [action, ...more] = rule.actions;
   const tag = /^ #([\w-]+)$/.exec(action?.op === 'append-notes' ? action.value : '')?.[1];
@@ -82,10 +67,8 @@ const payeeRule = (m, id) => ['pre', 'or', matching(m), [{ op: 'set', field: 'pa
 
 function wantedRules(config, { category, payee, transferPayee }) {
   const rules = [];
-  // `from` is the config entry it comes from.
   const add = (stage, conditionsOp, conditions, actions, from) => rules.push({ rule: { stage, conditionsOp, conditions, actions }, from });
 
-  // First, so that everything after sees the name rather than the number.
   for (const [name, m] of Object.entries(config.payees || {})) {
     add(...payeeRule(m, payee(name)), ['payees', name]);
   }
@@ -99,18 +82,17 @@ function wantedRules(config, { category, payee, transferPayee }) {
   for (const [name, m] of Object.entries(config.categorise || {})) {
     add(null, 'or', matching(m), [{ op: 'set', field: 'category', value: category(name) }], ['categorise', name]);
   }
-  // Appending isn't idempotent, hence the condition that the tag isn't there yet.
+  // Appending isn't idempotent.
   for (const [tag, t] of Object.entries(config.tags || {})) {
     const append = condition => add('post', 'and', [...list(condition), when('notes', 'doesNotContain', `#${tag}`)],
       [{ op: 'append-notes', field: 'notes', value: ` #${tag}` }], ['tags', tag]);
     if (t.payee) append(when('imported_payee', 'matches', list(t.payee).join('|')));
     if (t.notes) append(when('notes', 'matches', list(t.notes).join('|')));
-    if (t.categories) append(when('category', 'oneOf', t.categories.map(category)));
+    if (t.categories) append(when('category', 'oneOf', list(t.categories).map(category)));
     for (const [name, regex] of Object.entries(t.payee_in || {})) {
       append([when('imported_payee', 'matches', regex), when('category', 'is', category(name))]);
     }
   }
-  // Accounts added later: keep them out of the categories until sorted.
   const later = config.other_accounts;
   if (later) {
     const known = accounts.map(([id]) => id);
@@ -123,13 +105,12 @@ function wantedRules(config, { category, payee, transferPayee }) {
   return rules;
 }
 
-// `alert` is what may leave the host: no payees, texts or account ids.
+// `alert` goes to Telegram: no payees, texts or account ids.
 function fail(message, alert) {
   throw Object.assign(new Error(message), { alert });
 }
 
-// Everything that can be wrong with the config, before anything is written.
-async function check(api, config, category) {
+async function check(api, config, category, month) {
   const accounts = new Set((await api.getAccounts()).map(a => a.id));
   const account = (id, where) => { if (!accounts.has(id)) fail(`${where}: there is no account with id ${id}`); };
   const amount = (value, where) => { if (typeof value !== 'number' || !Number.isFinite(value)) fail(`${where}: ${JSON.stringify(value)} is not an amount`); };
@@ -137,6 +118,7 @@ async function check(api, config, category) {
   const words = (value, where) => list(value).forEach(t => { if (typeof t !== 'string' || !t.trim()) fail(`${where}: ${JSON.stringify(t)} is not text, put it in quotes`); });
 
   Object.keys(config.own_accounts || {}).forEach(id => account(id, 'own_accounts'));
+  words(Object.values(config.own_accounts || {}), 'own_accounts');
   for (const s of config.schedules || []) {
     const where = `schedule "${s.name}"`;
     words([s.name, s.payee], where);
@@ -156,7 +138,6 @@ async function check(api, config, category) {
       words([...list(m.payee), ...list(m.payee_is), ...list(m.notes)], where);
       for (const field of ['payee', 'notes']) texts.push(...list(m[field]).map(t => ({ name, field, text: t.toLowerCase() })));
     }
-    // Which of the two gets a payment that both match would be down to chance.
     for (const a of texts) {
       const b = texts.find(x => x.name !== a.name && x.field === a.field && x.text.includes(a.text));
       if (b) fail(`${section}: "${a.text}" of "${a.name}" also matches "${b.text}" of "${b.name}"`);
@@ -170,12 +151,12 @@ async function check(api, config, category) {
     for (const pattern of patterns) {
       try { new RegExp(pattern); } catch { fail(`tag #${tag}: "${pattern}" is not a valid regular expression`); }
     }
-    // Its rule looks for "#tag" in the notes, and would find it in "#tagged".
     const longer = tags.find(x => x !== tag && x.startsWith(tag));
     if (longer) fail(`tags: #${tag} is the start of #${longer}, so payments with both would miss #${tag}`);
   }
 
   const later = config.other_accounts;
+  if (later && !Object.keys(config.own_accounts || {}).length) fail('other_accounts needs own_accounts');
   if (later) words([later.spending, later.income, later.income_from], 'other_accounts, spending, income and income_from');
   const page = config.monthly_page;
   if (page) {
@@ -190,15 +171,17 @@ async function check(api, config, category) {
     ...(later ? [later.income, later.spending, later.income_from, ...list(later.leave)] : []),
     ...filters.flatMap(f => [...list(f.categories), ...list(f.except)]),
   ].forEach(category);
+  const budget = (await api.getBudgetMonth(month)).categoryGroups.flatMap(g => g.categories);
+  for (const name of Object.keys(config.targets || {})) {
+    const c = budget.find(x => x.id === category(name));
+    if (c?.is_income && !('budgeted' in c)) fail(`target "${name}": income only has targets in a tracking budget`);
+  }
 }
 
-// Compares the budget with the config. Returns {text, run} for each difference.
 async function* differences(api, config, state, { today, overwrite, edits, pulled, notices }) {
   const last = state.last;
-  // Changed in the app since it was last applied, with the config unchanged.
+  // Edited in the app, with the config unchanged.
   const keep = (before, wanted, current) => !overwrite && before !== undefined && same(before, wanted) && !same(current, wanted);
-  // `key` stays the same for as long as the edit does. `alert` is the version that
-  // may leave the host: no payees.
   const edit = (key, text, alert = text) => edits.push({ key: JSON.stringify(key), text, alert });
   const query = async q => (await api.aqlQuery(q)).data;
   const groups = await api.getCategoryGroups();
@@ -212,9 +195,8 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     return found[0].id;
   };
 
-  await check(api, config, category);
+  await check(api, config, category, today.slice(0, 7));
 
-  // --- Payees: name the ones that are only an account number or a code
   let payees = await api.getPayees();
   const plain = text => (text || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const has = (text, parts) => list(parts).some(part => (text || '').toLowerCase().includes(part.toLowerCase()));
@@ -225,29 +207,41 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
   for (const t of await query(api.q('transactions').filter({ transfer_id: null, starting_balance_flag: false }).select(['payee', 'notes', 'imported_payee']))) {
     if (t.payee) (paid[t.payee] ||= []).push(t);
   }
-  const scheduled = new Set((await api.getSchedules()).map(s => s.payee));
-  // By name, or the same payee renamed in the app.
+  const schedulesNow = await api.getSchedules();
+  const scheduled = new Set(schedulesNow.map(s => s.payee));
   const resolve = name => payees.find(p => !p.transfer_acct && p.name === name)
     || (overwrite ? undefined : payees.find(p => p.id === last.payees[name]));
-  // Only names that came from the bank: one typed in the app was meant.
+  // Not names typed in the app.
   const fromBank = p => isNumber(p.name) || paid[p.id].some(t => plain(t.imported_payee) === plain(p.name));
+  const named = [...new Set(Object.keys(config.payees || {}).concat((config.schedules || []).map(s => s.payee)))];
   if (overwrite) {
-    for (const [name, id] of Object.entries(last.payees)) {
+    for (const [name, id] of Object.entries(last.payees).filter(([x]) => named.includes(x))) {
       const renamed = payees.find(p => p.id === id && p.name !== name);
       const taken = payees.find(p => !p.transfer_acct && p.name === name);
       if (renamed) yield { text: `payee "${name}": name it again`, run: () => (taken ? api.mergePayees(taken.id, [id]) : api.updatePayee(id, { name })) };
     }
     payees = await api.getPayees();
   }
-  // Merged into another or deleted in the app. Left like that while what the
-  // config says about it is still what was applied.
+  const rulesNow = await api.getRules();
+  const ruleFor = (name, id) => {
+    if (!config.payees?.[name]) return undefined;
+    const [stage, conditionsOp, conditions, actions] = payeeRule(config.payees[name], id);
+    const key = ruleKey({ stage, conditionsOp, conditions, actions });
+    return Object.keys(last.rules).find(x => last.rules[x] === key);
+  };
+  const mergedInto = name => {
+    const id = last.payees[name];
+    const target = rulesNow.find(x => x.id === ruleFor(name, id))?.actions[0]?.value
+      || schedulesNow.find(x => (config.schedules || []).some(c => c.payee === name && last.schedules[c.name]?.id === x.id))?.payee;
+    return payees.some(p => p.id === target) ? target : undefined;
+  };
   const merged = name => {
     const id = last.payees[name];
     if (overwrite || !id || resolve(name)) return undefined;
-    const m = config.payees?.[name];
-    const [stage, conditionsOp, conditions, actions] = m ? payeeRule(m, id) : [];
-    const asBefore = !m || Object.values(last.rules).includes(ruleKey({ stage, conditionsOp, conditions, actions }));
-    return asBefore && (config.schedules || []).every(s => s.payee !== name || last.schedules[s.name]?.value.payee === id) ? id : undefined;
+    if (config.payees?.[name] && !ruleFor(name, id)) return undefined;
+    const mine = (config.schedules || []).filter(c => c.payee === name);
+    if (mine.some(c => last.schedules[c.name] && last.schedules[c.name].value.payee !== id)) return undefined;
+    return mine.every(c => last.schedules[c.name]) || mergedInto(name) ? id : undefined;
   };
   const byName = {};
   for (const p of payees.filter(x => !x.transfer_acct && paid[x.id] && fromBank(x) && !config.payees?.[x.name])) {
@@ -269,7 +263,8 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
       },
     };
   }
-  // A note like "rent" can come from several people, so these are never merged.
+  // Never merged: a note like "rent" can come from several people.
+  payees = await api.getPayees();
   const fromNotes = {};
   for (const p of config.name_number_payees ? payees.filter(x => !x.transfer_acct && paid[x.id] && isNumber(x.name)) : []) {
     const names = new Set(paid[p.id].map(t => (known(t) ? '' : titleCase(nameInNotes(t.notes)))));
@@ -277,7 +272,7 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     if (names.size === 1 && name) (fromNotes[name] ||= []).push(p);
   }
   for (const [name, found] of Object.entries(fromNotes)) {
-    if (found.length > 1 || payees.some(p => p.name === name)) notices.push(`payee "${name}" would be the name of more than one: list it under payees to merge them`);
+    if (found.length > 1 || named.includes(name) || byName[name] || payees.some(p => p.name === name)) notices.push(`payee "${name}" would be the name of more than one: list it under payees to merge them`);
     else yield { text: `payee "${name}": name it`, run: () => api.updatePayee(found[0].id, { name }) };
   }
   payees = await api.getPayees();
@@ -285,7 +280,6 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
   const payee = name => {
     const found = resolve(name);
     if (merged(name)) return merged(name);
-    // In a dry run, one about to get this name doesn't have it yet.
     if (!found && !byName[name]) missing.add(name);
     return found ? found.id : `new:${name}`;
   };
@@ -294,7 +288,6 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     if (!found) throw new Error(`No open account with id ${id}`);
     return found.id;
   };
-  const named = [...new Set(Object.keys(config.payees || {}).concat((config.schedules || []).map(s => s.payee)))];
   named.forEach(payee);
   for (const name of missing) {
     yield { text: `payee "${name}": create`, run: async () => { payees.push({ id: await api.createPayee({ name }), name }); } };
@@ -315,7 +308,6 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     state.next.payees[name] = found.id;
   }
 
-  // --- Rules
   const scheduleRules = new Set((await api.getSchedules()).map(s => s.rule));
   const current = (await api.getRules()).filter(r => !scheduleRules.has(r.id));
   const describe = r => {
@@ -329,7 +321,6 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
   };
   const alertName = r => ({ category: `the category ${names.categoryName(r.actions[0]?.value)}`, payee: 'a payee name' }[r.actions[0]?.field]
     || (r.actions[0]?.op === 'append-notes' ? `the tag ${String(r.actions[0].value).trim()}` : 'something else'));
-  // Rules applied before, by id, as they were then.
   const before = Array.isArray(last.rules)
     ? Object.fromEntries(current.filter(r => last.rules.includes(r.id)).map(r => [r.id, ruleKey(r)]))
     : last.rules;
@@ -343,7 +334,6 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
       state.next.rules[match.id] = ruleKey(rule);
     } else unmatched.push({ rule, from });
   }
-  // Entries whose rule isn't in the budget as the config has it.
   const changedInApp = new Set();
   for (const { rule, from } of unmatched) {
     const key = ruleKey(rule);
@@ -357,7 +347,6 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
       const parsed = now && asConfig(now, names);
       if (parsed && from && same([parsed.section, parsed.name], from)) {
         const [section, name] = from;
-        // Only what this rule covers: a tag can have several.
         const entry = { ...(pulled.config[section][name] || config[section][name]) };
         for (const key of Object.keys(asConfig(rule, names)?.entry || {})) delete entry[key];
         pulled.config[section][name] = { ...entry, ...parsed.entry };
@@ -377,7 +366,10 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
   }
   for (const rule of current.filter(r => !kept.has(r.id))) {
     const parsed = asConfig(rule, names);
-    if (before[rule.id]) yield { text: `${describe(rule)}: remove`, run: () => api.deleteRule(rule.id) };
+    if (before[rule.id]) {
+      yield { text: `${describe(rule)}: remove`, run: () => api.deleteRule(rule.id) };
+      delete before[rule.id];
+    }
     else if (parsed && !changedInApp.has(JSON.stringify([parsed.section, parsed.name])) && covers(config[parsed.section]?.[parsed.name], parsed.entry)) {
       yield { text: `${describe(rule)}: remove, the config now has it`, run: () => api.deleteRule(rule.id) };
     } else {
@@ -387,7 +379,6 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     }
   }
 
-  // --- Tags
   const tags = await api.getTags();
   for (const [tag, t] of Object.entries(config.tags || {})) {
     const found = tags.find(x => x.tag === tag);
@@ -404,7 +395,7 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     }
     if (!found) yield { text: `tag #${tag}: add`, run: () => api.createTag({ tag, ...wanted }) };
     else if (!same(now, wanted)) yield { text: `tag #${tag}: update`, run: () => api.updateTag(found.id, wanted) };
-    // After the yield, so only once it is really there.
+    // After the yield, so only once applied.
     state.next.tags[tag] = wanted;
   }
   for (const found of tags.filter(x => !config.tags?.[x.tag])) {
@@ -412,17 +403,16 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     pulled.put('tags', found.tag, { ...pulled.config.tags?.[found.tag], ...Object.fromEntries(['color', 'description'].filter(k => found[k]).map(k => [k, found[k]])) });
   }
 
-  // --- Schedules, by the id from last time or else by name
   const schedules = await api.getSchedules();
   const reduced = s => ({
-    name: s.name, payee: s.payee, account: s.account, amount: s.amount, amountOp: s.amountOp, posts_transaction: Boolean(s.posts_transaction),
+    name: s.name, payee: s.payee, account: s.account, amount: s.amount, amountOp: s.amountOp,
     date: typeof s.date === 'object' && s.date
       ? [s.date.frequency, s.date.interval || 1, s.date.start, s.date.patterns || [], s.date.endMode || 'never', s.date.skipWeekend ? s.date.weekendSolveMode : null]
       : s.date,
   });
   const pullSchedule = s => {
     const [every, interval, from, patterns, endMode, weekend] = Array.isArray(reduced(s).date) ? reduced(s).date : [];
-    if (interval !== 1 || patterns.length || endMode !== 'never' || !names.payeeName(s.payee) || payees.find(p => p.id === s.payee).transfer_acct || !s.account || typeof s.amount !== 'number' || s.posts_transaction) {
+    if (interval !== 1 || patterns.length || endMode !== 'never' || !names.payeeName(s.payee) || payees.find(p => p.id === s.payee).transfer_acct || !s.account || typeof s.amount !== 'number') {
       pulled.notes.push(`schedule "${s.name}" has settings this file can't describe`);
       return;
     }
@@ -436,10 +426,11 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     const before = last.schedules[s.name];
     const found = schedules.find(x => x.name === s.name && !x.completed) || schedules.find(x => x.id === before?.id) || schedules.find(x => x.name === s.name);
     if (found) matched.add(found.id);
+    const payeeId = () => (!before && merged(s.payee) ? mergedInto(s.payee) : payee(s.payee));
     const make = () => {
       const weekend = s.weekend ? { skipWeekend: true, weekendSolveMode: s.weekend } : { skipWeekend: false, weekendSolveMode: 'after' };
       return {
-        name: s.name, payee: payee(s.payee), account: s.account, amount: Math.round(s.amount * 100), amountOp: s.exact ? 'is' : 'isapprox', posts_transaction: false,
+        name: s.name, payee: payeeId(), account: s.account, amount: Math.round(s.amount * 100), amountOp: s.exact ? 'is' : 'isapprox',
         date: { frequency: s.every, interval: 1, start: s.from, patterns: [], endMode: 'never', ...weekend },
       };
     };
@@ -452,55 +443,53 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     }
     const wanted = reduced(make());
     const now = found ? reduced(found) : null;
-    const changed = Object.keys(wanted).filter(k => !same(now?.[k], wanted[k]));
-    if (keep(before?.value, wanted, now)) {
+    if (!found && keep(before && Object.keys(wanted).map(k => before.value[k]), Object.values(wanted), null)) {
       state.next.schedules[s.name] = before;
-      edit(['schedule', s.name, now], `schedule "${s.name}": ${found ? `${changed.join(', ')} changed` : 'deleted'} in Actual`);
-      if (found) pullSchedule(found);
-      if (!found || changed.includes('name')) pulled.notes.push(`schedule "${s.name}" was ${found ? `renamed to "${found.name}"` : 'deleted'}: remove the old one here`);
+      edit(['schedule', s.name, null], `schedule "${s.name}": deleted in Actual`);
+      pulled.notes.push(`schedule "${s.name}" was deleted: remove it here too`);
       continue;
+    }
+    const differs = Object.keys(wanted).filter(k => found && !same(now[k], wanted[k]));
+    const edited = differs.filter(k => keep(before?.value[k], wanted[k], now[k]));
+    const changed = differs.filter(k => !edited.includes(k));
+    if (edited.length) {
+      edit(['schedule', s.name, edited.map(k => [k, now[k]])], `schedule "${s.name}": ${edited.join(', ')} changed in Actual`);
+      pullSchedule({ ...found, ...Object.fromEntries(changed.map(k => [k, make()[k]])) });
+      if (edited.includes('name')) pulled.notes.push(`schedule "${s.name}" was renamed to "${found.name}": remove the old one here`);
     }
     let id = found?.id;
     if (!found) {
-      yield { text: `schedule "${s.name}": add`, run: async () => { id = await api.createSchedule(make()); } };
+      yield { text: `schedule "${s.name}": add`, run: async () => { id = await api.createSchedule({ ...make(), posts_transaction: false }); } };
     } else if (changed.length) {
       yield {
         text: `schedule "${s.name}": change ${changed.join(', ')}`,
         run: () => {
           const all = make();
-          const fields = Object.fromEntries(changed.map(k => [k, all[k]]));
-          // Its payee was merged into another in the app, which the schedule followed.
-          if (merged(s.payee)) delete fields.payee;
-          return api.updateSchedule(id, fields, changed.includes('date'));
+          return api.updateSchedule(id, Object.fromEntries(changed.map(k => [k, all[k]])), changed.includes('date'));
         },
       };
     }
-    state.next.schedules[s.name] = { id, value: reduced(make()) };
+    state.next.schedules[s.name] = { id, value: { ...reduced(make()), payee: payee(s.payee) } };
   }
   for (const found of schedules.filter(x => x.name && !x.completed && !matched.has(x.id))) {
     edit(['schedule', found.id], `schedule "${found.name}": only in Actual`);
     pullSchedule(found);
   }
 
-  // --- Targets, for this month and the next eleven
   const startDay = config.month_start_day || 1;
   const [year, month, day] = today.split('-').map(Number);
   const first = month - 1 + (startDay > 1 && day >= startDay ? 1 : 0);
   const months = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(year, first + i, 1)).toISOString().slice(0, 7));
   const budgets = {};
   for (const m of months) budgets[m] = (await api.getBudgetMonth(m)).categoryGroups.flatMap(g => g.categories);
-  for (const name of Object.keys(config.targets || {})) {
-    const c = budgets[months[0]].find(x => x.id === category(name));
-    if (c?.is_income && !('budgeted' in c)) fail(`target "${name}": income only has targets in a tracking budget`);
-  }
   const actual = (m, id) => {
     const c = budgets[m].find(x => x.id === id);
     return [c?.budgeted || 0, Boolean(!c?.is_income && c?.carryover)];
   };
   const range = found => (found.length <= 3 ? found.join(', ') : `${found.length} months, ${found[0]} to ${found.at(-1)}`);
-  // Left alone unless the config says: rollover, and the amount of a category
-  // that is only in the rollover list.
-  const withTarget = [...new Set([...Object.keys(config.targets || {}), ...list(config.rollover)])];
+  const wasRolling = Object.keys(last.targets).filter(name =>
+    config.rollover && Object.values(last.targets[name]).some(([, on]) => on) && categories.filter(c => c.name === name).length === 1);
+  const withTarget = [...new Set([...Object.keys(config.targets || {}), ...list(config.rollover), ...wasRolling])];
   for (const name of withTarget) {
     const id = category(name);
     const amount = config.targets?.[name];
@@ -508,16 +497,20 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     const change = [];
     const mine = {};
     const applied = {};
+    const carried = [];
     for (const m of months) {
       const now = actual(m, id);
-      const wanted = [amount === undefined ? null : Math.round(amount * 100), config.rollover && !income ? config.rollover.includes(name) : null];
+      const wanted = [amount === undefined ? null : Math.round(amount * 100), config.rollover && !income ? list(config.rollover).includes(name) : null];
       applied[m] = wanted;
-      // The amount and the rollover are apart: changing one in the config doesn't
-      // undo an edit to the other.
-      [0, 1].filter(i => wanted[i] !== null && now[i] !== wanted[i]).forEach(i => {
-        if (keep(last.targets[name]?.[m]?.[i] ?? undefined, wanted[i], now[i])) (mine[JSON.stringify([i, now[i]])] ||= []).push(m);
-        else change.push([m, i, wanted[i]]);
-      });
+      for (const i of [0, 1].filter(x => wanted[x] !== null)) {
+        // New months carry on an edit that ran up to them.
+        const isNew = Object.keys(last.targets[name] || {}).length && !last.targets[name][m];
+        const goal = isNew && carried[i] !== undefined ? carried[i] : wanted[i];
+        const kept = goal !== wanted[i] || (now[i] !== wanted[i] && keep(last.targets[name]?.[m]?.[i] ?? undefined, wanted[i], now[i]));
+        if (kept) (mine[JSON.stringify([i, isNew ? goal : now[i]])] ||= []).push(m);
+        if (kept ? isNew && now[i] !== goal : now[i] !== wanted[i]) change.push([m, i, goal]);
+        carried[i] = kept ? (isNew ? goal : now[i]) : undefined;
+      }
     }
     for (const [what, found] of Object.entries(mine)) {
       const [i, value] = JSON.parse(what);
@@ -528,7 +521,7 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
     }
     if (change.length) {
       yield {
-        text: `${change.some(([, i]) => i === 0) ? `target "${name}": ${amount}` : `rollover "${name}": ${config.rollover.includes(name) ? 'on' : 'off'}`} for ${range([...new Set(change.map(([m]) => m))])}`,
+        text: `${change.some(([, i]) => i === 0) ? `target "${name}": ${[...new Set(change.filter(([, i]) => i === 0).map(([, , value]) => value / 100))].join(' or ')}` : `rollover "${name}": ${list(config.rollover).includes(name) ? 'on' : 'off'}`} for ${range([...new Set(change.map(([m]) => m))])}`,
         run: async () => {
           for (const [m, i, value] of change) await (i ? api.setBudgetCarryover(m, id, value) : api.setBudgetAmount(m, id, value));
         },
@@ -547,8 +540,7 @@ async function* differences(api, config, state, { today, overwrite, edits, pulle
   if (config.monthly_page) yield* monthlyPage(api, config, state, { category, year, first, startDay });
 }
 
-// A report page comparing this month with the last two. Actual's own ranges only
-// know calendar months, so the dates are fixed and move on with each run.
+// Actual only knows calendar months, so the dates are fixed and move on with each run.
 async function* monthlyPage(api, config, state, { category, year, first, startDay }) {
   const send = api.internal.send;
   const settings = config.monthly_page;
@@ -561,8 +553,8 @@ async function* monthlyPage(api, config, state, { category, year, first, startDa
   });
   const condition = (field, op, value, type) => ({ field, op, value, type });
   const conditions = (what, { from, to }) => [
-    ...(what.categories ? [condition('category', 'oneOf', what.categories.map(category), 'id')] : []),
-    ...(what.except ? [condition('category', 'notOneOf', what.except.map(category), 'id')] : []),
+    ...(what.categories ? [condition('category', 'oneOf', list(what.categories).map(category), 'id')] : []),
+    ...(what.except ? [condition('category', 'notOneOf', list(what.except).map(category), 'id')] : []),
     ...(what.tag ? [condition('notes', 'hasTags', `#${what.tag}`, 'string')] : []),
     condition('transfer', 'is', false, 'boolean'),
     ...(config.own_accounts ? [condition('account', 'oneOf', Object.keys(config.own_accounts), 'id')] : []),
@@ -601,8 +593,6 @@ async function* monthlyPage(api, config, state, { category, year, first, startDa
   for (const [name, { by, ...what }] of Object.entries(settings.charts || {})) {
     for (const m of months) chart(name, by[0].toUpperCase() + by.slice(1), m, conditions(what, m));
   }
-  // Actual can't limit a chart to the biggest few, so pick them here. Last month,
-  // as it is complete.
   if (settings.top_payees) {
     const { count = 10, ...what } = settings.top_payees;
     const filters = conditions(what, months[1]);
@@ -615,7 +605,6 @@ async function* monthlyPage(api, config, state, { category, year, first, startDa
     chart(`Top ${count} payees`, 'Payee', months[1], [...filters, condition('payee', 'oneOf', top, 'id')]);
   }
 
-  // What is there already is found by name, and stays where it was dragged to.
   const page = (await api.getDashboardPages()).find(p => p.name === settings.name);
   const reports = await send('report/get');
   const there = page ? await api.getDashboardWidgets(page.id) : [];
@@ -648,7 +637,6 @@ async function* monthlyPage(api, config, state, { category, year, first, startDa
       },
     };
   }
-  // Cards from before that the config no longer has.
   const names = wanted.map(w => w.report?.name);
   const everywhere = await api.getDashboardWidgets();
   const gone = Object.entries(state.last.cards).filter(([id]) => !(id in state.next.cards) && everywhere.some(w => w.id === id));
@@ -668,7 +656,6 @@ async function* monthlyPage(api, config, state, { category, year, first, startDa
 
 const empty = () => ({ rules: {}, payees: {}, tags: {}, schedules: {}, targets: {}, cards: {} });
 
-// Collects edits made in the app in the shape of the config.
 function makePulled() {
   const config = { payees: {}, categorise: {}, tags: {}, schedules: [], targets: {} };
   const comments = {};
@@ -684,8 +671,6 @@ function makePulled() {
   };
 }
 
-// As YAML to paste into actualbudget_config. JSON strings are valid YAML.
-// An entry the config has already is given as what to add and remove.
 function toYaml({ config, comments, notes }, base = {}) {
   const text = v => (typeof v === 'string' && !/^[A-Za-z][\w '&.()+-]*\w$/.test(v) ? JSON.stringify(v) : /^(yes|no|on|off|true|false|null|y|n)$/i.test(v) ? JSON.stringify(v) : String(v));
   const flow = v => (Array.isArray(v) ? `[${v.map(flow).join(', ')}]`
@@ -714,13 +699,18 @@ function toYaml({ config, comments, notes }, base = {}) {
   return lines.join('\n');
 }
 
-// Applies the config, or with dryRun only compares. `state` is what the last run
-// left, and becomes what the next one needs.
-async function provision(api, config, state, { today, dryRun, overwrite, beforeFirst = async () => {}, onChange = () => {} }) {
+async function provision(api, config, state, { today, budgetId, dryRun, overwrite, beforeFirst = async () => {}, onChange = () => {} }) {
   const changes = [];
   const edits = [];
   const notices = [];
   const pulled = makePulled();
+  // A sync reset changes the Sync ID, but not the ids inside.
+  if (budgetId && state.budget_id && state.budget_id !== budgetId) {
+    const ids = new Set([...await api.getRules(), ...await api.getSchedules()].map(x => x.id));
+    const known = [...Object.keys(state.rules || {}), ...Object.values(state.schedules || {}).map(x => x.id)];
+    if (!known.some(id => ids.has(id))) Object.assign(state, empty());
+  }
+  if (budgetId) state.budget_id = budgetId;
   const work = { last: { ...empty(), ...state }, next: empty() };
   try {
     for await (const change of differences(api, config, work, { today, overwrite, edits, pulled, notices })) {
@@ -733,7 +723,6 @@ async function provision(api, config, state, { today, dryRun, overwrite, beforeF
     }
     if (!dryRun) Object.assign(state, work.next);
   } catch (error) {
-    // Remember what was applied before it stopped.
     if (!dryRun) {
       for (const part of Object.keys(work.next)) {
         if (part === 'rules' && !work.before) continue;
@@ -752,14 +741,13 @@ async function backUp(api, directory) {
   fs.writeFileSync(path.join(directory, `before-provision-${stamp}.zip`), data, { mode: 0o600, flag: 'wx' });
 }
 
-// Only after a run that worked, or one that keeps failing would push out the
-// backups from before earlier changes.
+// Only after a run that worked, or failing ones would push out the older backups.
 function dropOldBackups(directory) {
   const ours = fs.readdirSync(directory).filter(f => /^before-provision-[\dT-]+\.zip$/.test(f)).sort();
   for (const old of ours.slice(0, -10)) fs.unlinkSync(path.join(directory, old));
 }
 
-// Not systemd's STATE_DIRECTORY: the alerts service has one of its own.
+// Not STATE_DIRECTORY: the alerts service has its own.
 const STATE = process.env.ACTUAL_PROVISION_STATE || '/var/lib/actualbudget-provision';
 const CONFIG = process.env.ACTUAL_PROVISION_CONFIG || '/etc/actualbudget/provision.json';
 
@@ -770,17 +758,15 @@ function readFiles() {
   const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   return {
     config,
-    // What was applied to another budget says nothing about this one.
-    state: { ...empty(), ...(!saved.budget_id || saved.budget_id === config.budget_id ? saved : {}), budget_id: config.budget_id },
+    state: { ...empty(), ...saved },
     today: new Intl.DateTimeFormat('en-CA', { timeZone: config.timezone }).format(new Date()),
   };
 }
 
-// For the alerts script, which has a budget open already.
 async function editsInApp(api, budgetId) {
   const { config, state, today } = readFiles();
   if (config.budget_id !== budgetId) return [];
-  return (await provision(api, config.budget, state, { today, dryRun: true })).edits;
+  return (await provision(api, config.budget, state, { today, budgetId, dryRun: true })).edits;
 }
 
 async function main(args) {
@@ -789,11 +775,10 @@ async function main(args) {
   const pull = args.includes('--pull');
   const dryRun = pull || args.includes('--dry-run');
   const { config, state, today } = readFiles();
-  // The library writes to the home directory, and may be started from anywhere.
   process.env.HOME = STATE;
   process.chdir(STATE);
 
-  // The library narrates every step on stdout.
+  // The library logs to stdout.
   console.log = console.info = console.warn = () => {};
   const api = require(config.api_path);
   await api.init({ dataDir: process.env.ACTUAL_DATA_DIR || path.join(STATE, 'data'), serverURL: config.server_url, password: config.server_password });
@@ -805,7 +790,7 @@ async function main(args) {
       fs.renameSync(`${file}.tmp`, file);
     };
     const { changes, edits, pulled, notices } = await provision(api, config.budget, state, {
-      today, dryRun, overwrite: args.includes('--overwrite'),
+      today, budgetId: config.budget_id, dryRun, overwrite: args.includes('--overwrite'),
       beforeFirst: () => backUp(api, config.backup_dir),
       onChange: text => { if (!pull) process.stdout.write(`changed: ${text}\n`); },
     }).catch(error => {
@@ -819,8 +804,9 @@ async function main(args) {
     for (const { text } of edits) process.stdout.write(`kept: ${text}\n`);
     for (const text of notices) process.stdout.write(`note: ${text}\n`);
     if (!dryRun) {
-      if (changes.length) await api.sync();
+      // First, as changes from a failed sync go up with the next run.
       save();
+      if (changes.length) await api.sync();
       if (changes.length) dropOldBackups(config.backup_dir);
     }
   } finally {

@@ -7,7 +7,6 @@ Wants=network-online.target
 Type=oneshot
 User={{ actualbudget_user }}
 Group={{ actualbudget_user }}
-# The CLI's local copy of the budget. Disposable: it is downloaded again if lost.
 CacheDirectory=actualbudget-bank-sync
 CacheDirectoryMode=0700
 WorkingDirectory=/var/cache/actualbudget-bank-sync
@@ -21,8 +20,7 @@ Environment=ACTUAL_ENCRYPTION_PASSWORD_FILE=/etc/actualbudget/bank-sync-encrypti
 {% endif %}
 ExecStart=/usr/local/bin/actualbudget-bank-sync
 {% if actualbudget_bank_sync_textfile_dir | length > 0 %}
-# "+" runs it as root, which owns the textfile directory. It runs whether the
-# sync worked or not, with the outcome in $SERVICE_RESULT.
+# "+" runs it as root, which owns the textfile directory.
 ExecStopPost=+/usr/local/bin/actualbudget-bank-sync-metrics
 {% endif %}
 TimeoutStartSec=15min

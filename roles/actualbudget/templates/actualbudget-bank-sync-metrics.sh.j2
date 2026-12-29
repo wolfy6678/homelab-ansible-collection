@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
 # Managed by Ansible — do not edit on the host
-# Writes the outcome of a bank sync as node_exporter textfile metrics, which
-# drive the bank sync alerts in the grafana role. Run by ExecStopPost as root,
-# so nothing from the service user's cache is used beyond a validated date.
 set -u
 
 PROM_FILE="{{ actualbudget_bank_sync_textfile_dir }}/actualbudget-bank-sync.prom"
 NEWEST_FILE=/var/cache/actualbudget-bank-sync/newest.json
 
-# Carry the previous success forward on failure, so "time since last success"
-# keeps counting up instead of vanishing with the rewritten file.
+# Keep the last success, so the time since then keeps counting.
 last_success=""
 if [ "${SERVICE_RESULT:-}" = success ]; then
   last_success=$(date +%s)
