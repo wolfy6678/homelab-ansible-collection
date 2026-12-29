@@ -11,15 +11,6 @@
         fail_msg: actualbudget_alerts_month_start_day must be from 1 to 28
         quiet: true
 
-    # Same directory and version as the server: the library and server are
-    # released together, and the superseded-version cleanup then covers both.
-    - name: Install the Actual API library
-      community.general.npm:
-        name: "@actual-app/api"
-        version: "{{ actualbudget_version }}"
-        path: "{{ actualbudget_install_dir }}"
-        production: true
-
     - name: Install the alerts script
       ansible.builtin.copy:
         src: actualbudget-alerts.js
@@ -52,6 +43,7 @@
           summary_categories: "{{ actualbudget_alerts_summary_categories }}"
           icons: "{{ actualbudget_alerts_icons }}"
           unsorted_categories: "{{ actualbudget_alerts_unsorted_categories }}"
+          provision_script: "{{ '/usr/local/bin/actualbudget-provision' if actualbudget_alerts_config_edits | bool else '' }}"
       no_log: true
 
     - name: Template the alerts units

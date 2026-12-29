@@ -1,0 +1,19 @@
+[Unit]
+Description=Match the Actual budget to its config
+After=network-online.target actualbudget.service
+Wants=network-online.target
+# The server may still be starting, after a boot for one. At most five tries in an
+# hour: the timer's next go is a month away.
+StartLimitIntervalSec=1h
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+User={{ actualbudget_user }}
+Group={{ actualbudget_user }}
+StateDirectory=actualbudget-provision
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/actualbudget-provision
+TimeoutStartSec=5min
+Restart=on-failure
+RestartSec=1min

@@ -44,3 +44,12 @@
 
 # Raise if a client reports a sync error on a large budget.
 # actualbudget_upload_file_sync_size_limit_mb: 50
+
+# Optional: the budget itself as code. See the role README for the full format.
+# Needs the Sync ID above, or in actualbudget_config_budget_id.
+# actualbudget_config:
+#   payees:
+#     Amazon: {payee: [AMAZON, AMZN]}
+#   categorise:
+#     Groceries: {payee: [TESCO, ALDI]}
+#   targets: {Groceries: 300}

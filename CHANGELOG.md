@@ -17,6 +17,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the month, yearly bills coming up, and a weekly summary. Set
   `actualbudget_alerts_telegram_bot_token` and
   `actualbudget_alerts_telegram_chat_id`. Off by default.
+- **`actualbudget` can keep the budget itself in code**: payee names, rules, tags,
+  schedules, targets and a monthly report page in `actualbudget_config`, applied
+  after a backup on each run, and optionally by a timer each month. Edits
+  made in the app are kept, reported on Telegram, and can be printed as config with
+  `actualbudget-provision --pull`. Off by default.
 - `grafana_telegram_bank_bot_token` sends the bank sync alerts through a bot of
   their own.
 

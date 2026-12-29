@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Managed by Ansible — do not edit on the host
 // Sends budget alerts to Telegram: spending ahead of the month, yearly bills
-// coming up, and a weekly summary. Read-only as far as the budget goes.
+// coming up, a weekly summary, and edits that the budget's config doesn't have.
+// Read-only as far as the budget goes.
 //
 //   actualbudget-alerts             check, send what is new, remember it
 //   actualbudget-alerts --dry-run   print instead, and remember nothing
@@ -213,7 +214,41 @@ function messagesDue(data, config, state, today, forceSummary) {
       remember: s => { s.summary = today; for (const c of changes) s.sent[c.key] = today; },
     });
   }
+
+  const now = {};
+  if (data.edits.length) {
+    const fresh = data.edits.filter(e => !state.sent[`edit:${e.key}`]);
+    for (const e of data.edits) now[`edit:${e.key}`] = today;
+    const lines = [...new Set(fresh.map(e => e.alert))];
+    const more = lines.length - 10;
+    if (lines.length) {
+      due.push({
+        text: [`✏️ <b>Changed in Actual, but not in the config</b>`, ...lines.slice(0, 10).map(line => `• ${html(line[0].toUpperCase() + line.slice(1))}`),
+          ...(more > 0 ? [`• and ${more} more`] : []), '', 'Kept as they are. Copy them into the config to make them permanent.'].join('\n'),
+        remember: s => { for (const e of fresh) s.sent[`edit:${e.key}`] = today; },
+      });
+    }
+  }
+  if (data.problem) {
+    const key = `problem:${data.problem}`;
+    now[key] = today;
+    if (!state.sent[key]) due.push({ text: `🛑 <b>The budget config can't be applied</b>\n${html(data.problem)}`, remember: s => { s.sent[key] = today; } });
+  }
+  // Forget the ones that are gone, so that the same edit made again is reported. A
+  // check that failed says nothing about the edits.
+  for (const key of Object.keys(state.sent)) if ((data.problem ? /^problem:/ : /^(edit|problem):/).test(key) && !now[key]) delete state.sent[key];
   return due;
+}
+
+// Compares the budget with its config, using the script that applies it. A
+// problem there is worth a message, and mustn't stop the other alerts.
+async function checkConfig(api, { provision_script: script, budget_id: budgetId }) {
+  if (!script) return { edits: [] };
+  try {
+    return { edits: await require(script).editsInApp(api, budgetId) };
+  } catch (error) {
+    return { edits: [], problem: error.alert || 'Run the playbook to see why.' };
+  }
 }
 
 async function send(config, text) {
@@ -268,7 +303,7 @@ async function main(args) {
   let data;
   try {
     await api.downloadBudget(config.budget_id, config.encryption_password ? { password: config.encryption_password } : undefined);
-    data = await collect(api, config, today);
+    data = { ...await collect(api, config, today), ...await checkConfig(api, config) };
   } finally {
     await api.shutdown();
   }
@@ -283,10 +318,11 @@ async function main(args) {
     message.remember(state);
     writeState(stateFile, state);
   }
+  if (!dryRun) writeState(stateFile, state);
   process.stdout.write(`${due.length} message${due.length === 1 ? '' : 's'} ${dryRun ? 'would be ' : ''}sent\n`);
 }
 
-module.exports = { period, levelsAhead, messagesDue, summaryMessage };
+module.exports = { period, levelsAhead, messagesDue, summaryMessage, checkConfig };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then(() => process.exit(0), error => {

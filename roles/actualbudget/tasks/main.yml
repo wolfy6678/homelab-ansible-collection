@@ -24,5 +24,18 @@
 - name: Configure scheduled bank sync
   ansible.builtin.import_tasks: bank_sync.yml
 
+# Same directory and version as the server: the library and server are released
+# together, and the superseded-version cleanup then covers both.
+- name: Install the Actual API library
+  community.general.npm:
+    name: "@actual-app/api"
+    version: "{{ actualbudget_version }}"
+    path: "{{ actualbudget_install_dir }}"
+    production: true
+  when: actualbudget_alerts_enabled | bool or actualbudget_config | length > 0
+
+- name: Match the budget to its config
+  ansible.builtin.import_tasks: provision.yml
+
 - name: Configure Telegram alerts
   ansible.builtin.import_tasks: alerts.yml

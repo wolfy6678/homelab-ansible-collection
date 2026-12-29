@@ -144,6 +144,99 @@ See what it would send with
 `cd /var/cache/actualbudget-alerts && sudo -u actualbudget env HOME=$PWD ACTUAL_DATA_DIR=$PWD actualbudget-alerts --dry-run --summary`.
 The other settings are in `defaults/main.yml`.
 
+## The budget as code (optional)
+
+`actualbudget_config` describes payee names, rules, tags, schedules, targets and a
+monthly report page. Each run compares it with the budget, backs up, and writes
+only the differences. Targets and the report page depend on the date: run the
+playbook when a new month starts, or set `actualbudget_config_monthly: true` to
+have a timer do it.
+
+```yaml
+actualbudget_config:
+  # Name payees after the bank's payee text or the notes. The first run also
+  # merges the ones a bank sent as separate account numbers or order codes.
+  payees:
+    Amazon: {payee: [AMAZON, AMZN]}
+    Water company: {notes: [EXAMPLE WATER]}
+  name_number_payees: true      # name the other number-only payees after their notes
+
+  # Transfers between your own accounts: Actual's account id, and the number the
+  # bank shows as payee on the other side.
+  own_accounts:
+    11111111-2222-3333-4444-555555555555: "112233 12345678"
+
+  categorise:
+    Groceries: {payee: [TESCO, ALDI]}
+    Water: {notes: [EXAMPLE WATER]}
+
+  # Tags are added to the notes. payee and notes are regular expressions
+  # here, in lower case.
+  tags:
+    coffee: {color: "#8d6e63", payee: ['\bcosta\b', starbucks]}
+    pets: {categories: [Vet, Pet food]}
+
+  schedules:
+    - name: Water
+      payee: Water company
+      account: 11111111-2222-3333-4444-555555555555
+      amount: -30.00            # approximate, unless exact: true
+      every: monthly            # weekly, monthly or yearly
+      from: "2026-01-05"
+      weekend: after            # move off weekends; leave out to keep the date
+
+  targets: {Groceries: 300, Water: 30}    # this month and the next eleven
+  rollover: [Holidays]                    # categories that carry over
+
+  # A report page with this month, the last one and the one before. Filters are
+  # categories, except (all but these) and tag.
+  monthly_page:
+    name: Monthly check
+    totals:
+      Income: {categories: [Income]}
+      Spending: {except: [Income, Starting Balances]}
+    charts:
+      Tags: {by: tag, categories: [Groceries]}    # by category, tag or payee
+    top_payees: {count: 10, except: [Income]}     # last month only
+```
+
+- It needs the budget's Sync ID: `actualbudget_config_budget_id`, which defaults to
+  `actualbudget_bank_sync_budget_id`. `monthly_page` needs Actual 26.12.0 or later.
+- `payee` and `notes` match part of the text, `payee_is` all of it. Two payees,
+  or two categories, can't have overlapping texts (`AMAZON` and `AMAZON PRIME`).
+- `name_number_payees` names a payee only if no other would get the same name. To
+  merge several account numbers into one payee, list it under `payees`.
+- Accounts and categories must already exist. The config is checked before
+  anything is written, and an unknown one stops the run.
+- Once something is in the config, the config owns it, even if it was made in the
+  app first. A rule that leaves the config is deleted. Tags, schedules and targets
+  stay, and so does everything if `actualbudget_config` is emptied.
+- Leave out `rollover` to manage it in the app.
+- `other_accounts` (`spending`, `income`, `income_from`, `leave`: category names)
+  sets aside categorised transactions from accounts that aren't in `own_accounts`.
+- The config usually holds account numbers and shop names, so keep it private.
+
+The current month follows `actualbudget_alerts_month_start_day`.
+
+### Edits made in the app
+
+An edit in the app to something the config covers is kept, and listed as `kept` in
+the playbook output. It gives way only when you change that same part of the config.
+The monthly page is the exception: it always follows the config, apart from where
+its cards are.
+
+On the host, print those edits, and whatever exists only in the app, ready to copy
+into the config:
+
+```sh
+sudo -u actualbudget actualbudget-provision --pull
+```
+
+`--dry-run` shows what a run would change, and `--overwrite` applies the config and
+undoes the edits. With Telegram alerts on, a message says when there is a new edit,
+naming categories, tags and schedules but not payees. Set
+`actualbudget_alerts_config_edits: false` to turn that off.
+
 ## Changing the password in the UI
 
 This is safe as long as the role never needs to log in. Setting bank-sync

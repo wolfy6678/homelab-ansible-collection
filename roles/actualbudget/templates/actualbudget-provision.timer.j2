@@ -1,0 +1,9 @@
+[Unit]
+Description=Move the Actual budget's targets and monthly page on to the new month
+
+[Timer]
+OnCalendar=*-*-{{ '%02d' | format(actualbudget_config_month_start_day | int) }} 05:00 {{ actualbudget_config_timezone }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

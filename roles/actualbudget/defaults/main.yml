@@ -165,3 +165,31 @@ actualbudget_alerts_summary_categories: "{{ actualbudget_alerts_pace_categories 
 actualbudget_alerts_icons: {}
 # Categories the summary counts as still to sort, besides having none at all.
 actualbudget_alerts_unsorted_categories: []
+# Say when something in actualbudget_config was edited in the app, or can't be
+# applied (a category it names was renamed, say). Once for each.
+actualbudget_alerts_config_edits: "{{ actualbudget_config | length > 0 }}"
+
+# --- The budget itself --------------------------------------------------------
+# Payee names, rules, tags, schedules, targets and a monthly report page as data,
+# applied on every run. Empty = off. The README has the format. Accounts and
+# categories are looked up, not created: make those in the app.
+#
+# An edit made in the app to something in here is kept and reported, until that part
+# of the config changes: then the config wins. The monthly page always follows the
+# config. What is only in the app is left alone. A rule is deleted when it leaves
+# the config; tags, schedules and targets aren't, since history hangs off them.
+actualbudget_config: {}
+# The budget's Sync ID, and its end-to-end encryption password if it has one.
+actualbudget_config_budget_id: "{{ actualbudget_bank_sync_budget_id }}"
+actualbudget_config_encryption_password: "{{ actualbudget_bank_sync_encryption_password }}"
+# These decide which month counts as the current one, the first to get targets.
+actualbudget_config_timezone: "{{ actualbudget_alerts_timezone }}"
+actualbudget_config_month_start_day: "{{ actualbudget_alerts_month_start_day }}"
+# Also apply it from a systemd timer on the first day of each month, so targets and
+# the report page move on without a playbook run.
+actualbudget_config_monthly: false
+# Derived from the above; not meant to be set.
+actualbudget_config_timer_enabled: "{{ actualbudget_config_monthly | bool and actualbudget_config | length > 0 }}"
+# A full export goes here before each run that changes something. The newest ten
+# are kept. It holds every transaction, so only the service user can read it.
+actualbudget_config_backup_dir: /var/backups/actualbudget
