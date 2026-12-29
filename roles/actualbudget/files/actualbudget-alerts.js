@@ -52,6 +52,17 @@ function makeMoney(symbol) {
   };
 }
 
+// Spending above the month so far: the longer top bar is the one to worry about.
+// Rounded down, so 50% spent never looks level with 45% of the month.
+function paceBars(pot, p) {
+  const bar = (share, block) => {
+    const filled = share > 0 ? Math.min(10, Math.max(1, Math.floor(share * 10))) : 0;
+    return block.repeat(filled) + '⬜'.repeat(10 - filled);
+  };
+  const colour = pot.spent > pot.target ? '🟥' : pot.spent * p.length > pot.target * p.day ? '🟧' : '🟩';
+  return [`${bar(pot.spent / pot.target, colour)} spent`, `${bar(p.day / p.length, '🟦')} month gone`];
+}
+
 // A pot with a pace shows how the month is going. Any other is for occasional
 // spending, so it only appears in a week that had some.
 function potLines(pot, p, money) {
@@ -60,13 +71,14 @@ function potLines(pot, p, money) {
   if (!pot.paced) {
     if (!pot.week) return [];
     const week = pot.week > 0 ? `${money(pot.week)} spent this week` : `${money(-pot.week)} back this week`;
-    return [`${pot.icon || '💸'} <b>${html(pot.name)}</b>: ${week}, ${total} this month`];
+    // In a month's first days the week began in the last one, and the two don't add up.
+    return [`${pot.icon || '💸'} <b>${html(pot.name)}</b>: ${week}${p.day >= 7 ? `, ${total} this month` : ''}`];
   }
   if (!(pot.target > 0)) return [`${pot.icon || '⚪'} <b>${html(pot.name)}</b>: ${total} spent, no target set`];
   const left = pot.target - pot.spent;
-  const status = left < 0 ? '🔴' : pot.spent * p.length > pot.target * p.day ? '🟠' : '🟢';
   return [
-    `${status} <b>${html(pot.name)}</b>: ${total}${share}`,
+    `<b>${html(pot.name)}</b>: ${total}${share}`,
+    ...paceBars(pot, p),
     left > 0 ? `💰 ${money(left)} left, about ${money(left / (p.length - p.day + 1))} a day` : left < 0 ? `💸 ${money(-left)} over` : '💸 Nothing left',
   ];
 }
@@ -78,7 +90,7 @@ function paceMessage(pot, level, p, money) {
   const rest = left > 0
     ? `${money(left)} left, about ${money(left / (daysLeft + 1))} a day until ${shortDate(p.end)}.`
     : `${left < 0 ? `${money(-left)} over, with` : 'Nothing left, with'} ${daysLeft} day${daysLeft === 1 ? '' : 's'} to go.`;
-  return `${title}\n${money(pot.spent)} of ${money(pot.target)} on day ${p.day} of ${p.length}. ${rest}`;
+  return [title, ...paceBars(pot, p), `${money(pot.spent)} of ${money(pot.target)} on day ${p.day} of ${p.length}. ${rest}`].join('\n');
 }
 
 function billMessage(bill, money) {
