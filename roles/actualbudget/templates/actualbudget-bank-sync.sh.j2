@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Managed by Ansible — do not edit on the host
+# Syncs every linked bank account, then records the newest bank transaction.
+# The second step matters: a feed whose bank consent has lapsed can keep
+# answering with old data, and Actual reports that as a successful sync.
+set -euo pipefail
+
+ACTUAL={{ actualbudget_install_dir }}/node_modules/.bin/actual
+
+"$ACTUAL" server bank-sync
+
+# imported_id is only set on transactions that came from a bank or a file.
+"$ACTUAL" query run --table transactions --select date \
+  --filter '{"imported_id":{"$ne":null}}' --order-by date:desc --limit 1 \
+  > newest.json.tmp
+mv newest.json.tmp newest.json

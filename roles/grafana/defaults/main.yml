@@ -49,4 +49,6 @@ grafana_alert_contact_point: "{{ 'discord' if grafana_discord_webhook_url else '
 grafana_alert_disk_percent: 85 # root filesystem used %, for 15m
 grafana_alert_memory_percent: 92 # memory used %, for 30m
 grafana_alert_backup_max_age_hours: 36 # daily backups: 36h = one missed run + slack
+grafana_alert_bank_sync_max_age_hours: 30 # actualbudget's scheduled bank sync, run at least daily
+grafana_alert_bank_feed_quiet_days: 5 # no new bank transactions at all
 grafana_alert_cert_min_days: 14 # Caddy renews ~30d out, so <14d = renewal broken

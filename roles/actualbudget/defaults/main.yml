@@ -122,3 +122,6 @@ actualbudget_bank_sync_budget_id: >-
 # Only for a budget with end-to-end encryption turned on (vault-encrypt it).
 # Setting it puts the key on the server, which is what E2EE otherwise avoids.
 actualbudget_bank_sync_encryption_password: ""
+# node_exporter's textfile directory. Each run writes its outcome there for the
+# grafana role's bank sync alerts. Empty = no metrics.
+actualbudget_bank_sync_textfile_dir: "{{ node_exporter_textfile_dir | default('') }}"

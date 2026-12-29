@@ -31,6 +31,15 @@
         label: "{{ item.name }}"
       no_log: true
 
+    - name: Template the bank sync scripts
+      ansible.builtin.template:
+        src: "{{ item }}.sh.j2"
+        dest: "/usr/local/bin/{{ item }}"
+        mode: "0755"
+      loop:
+        - actualbudget-bank-sync
+        - actualbudget-bank-sync-metrics
+
     - name: Template the bank sync units
       ansible.builtin.template:
         src: "{{ item }}.j2"
@@ -64,13 +73,22 @@
       when: actualbudget_bank_sync_timer.stat.exists
 
     # The cache holds a full copy of the budget, so it goes too.
-    - name: Remove the bank sync units, credentials and cached budget
+    - name: Remove the bank sync units, scripts, credentials and cached budget
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
       loop:
+        - /usr/local/bin/actualbudget-bank-sync
+        - /usr/local/bin/actualbudget-bank-sync-metrics
         - /etc/systemd/system/actualbudget-bank-sync.timer
         - /etc/systemd/system/actualbudget-bank-sync.service
         - /etc/actualbudget/bank-sync-password
         - /etc/actualbudget/bank-sync-encryption-password
         - /var/cache/actualbudget-bank-sync
+
+    # Left behind, it would keep ageing and trip the "not syncing" alert.
+    - name: Remove the bank sync metrics
+      ansible.builtin.file:
+        path: "{{ actualbudget_bank_sync_textfile_dir }}/actualbudget-bank-sync.prom"
+        state: absent
+      when: actualbudget_bank_sync_textfile_dir | length > 0

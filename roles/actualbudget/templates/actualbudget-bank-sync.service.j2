@@ -19,5 +19,10 @@ Environment=ACTUAL_PASSWORD_FILE=/etc/actualbudget/bank-sync-password
 {% if actualbudget_bank_sync_encryption_password | length > 0 %}
 Environment=ACTUAL_ENCRYPTION_PASSWORD_FILE=/etc/actualbudget/bank-sync-encryption-password
 {% endif %}
-ExecStart={{ actualbudget_install_dir }}/node_modules/.bin/actual server bank-sync
+ExecStart=/usr/local/bin/actualbudget-bank-sync
+{% if actualbudget_bank_sync_textfile_dir | length > 0 %}
+# "+" runs it as root, which owns the textfile directory. It runs whether the
+# sync worked or not, with the outcome in $SERVICE_RESULT.
+ExecStopPost=+/usr/local/bin/actualbudget-bank-sync-metrics
+{% endif %}
 TimeoutStartSec=15min

@@ -103,7 +103,11 @@ A systemd timer then runs Actual's CLI, which syncs every linked account. Link
 the accounts in the UI first. Test it with
 `systemctl start actualbudget-bank-sync`, and read results with
 `journalctl -u actualbudget-bank-sync`. A failed sync, such as an expired bank
-consent, leaves the unit in a failed state.
+consent, usually leaves the unit in a failed state. Not always: a feed can keep
+answering with old data, which Actual counts as a success. So when
+`node_exporter_textfile_dir` is set, each run also exports the time of the last
+success and the date of the newest bank transaction, and the `grafana` role
+alerts on both.
 
 The CLI logs in with `actualbudget_server_password`, which is stored in a file
 only root and the service user can read. A budget with end-to-end encryption

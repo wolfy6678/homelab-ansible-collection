@@ -10,6 +10,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`actualbudget` can sync banks on a schedule**, without a client open. Set
   `actualbudget_bank_sync_schedule` and `actualbudget_bank_sync_budget_id`, and
   a systemd timer runs Actual's CLI. Off by default.
+- **`grafana` alerts when bank sync stops**: no successful sync for 30 hours, or
+  no new bank transactions for 5 days. The second catches an expired bank
+  connection that still looks like a successful sync.
 
 ## [1.6.0] - 2026-12-24
 

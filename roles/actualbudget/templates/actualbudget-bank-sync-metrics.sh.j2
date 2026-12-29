@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Managed by Ansible — do not edit on the host
+# Writes the outcome of a bank sync as node_exporter textfile metrics, which
+# drive the bank sync alerts in the grafana role. Run by ExecStopPost as root,
+# so nothing from the service user's cache is used beyond a validated date.
+set -u
+
+PROM_FILE="{{ actualbudget_bank_sync_textfile_dir }}/actualbudget-bank-sync.prom"
+NEWEST_FILE=/var/cache/actualbudget-bank-sync/newest.json
+
+# Carry the previous success forward on failure, so "time since last success"
+# keeps counting up instead of vanishing with the rewritten file.
+last_success=""
+if [ "${SERVICE_RESULT:-}" = success ]; then
+  last_success=$(date +%s)
+elif [ -f "$PROM_FILE" ]; then
+  last_success=$(awk '/^homelab_bank_sync_last_success_timestamp_seconds/ {print $NF}' "$PROM_FILE")
+fi
+
+newest=""
+if [[ $(cat "$NEWEST_FILE" 2>/dev/null) =~ \"date\":\ *\"([0-9]{4}-[0-9]{2}-[0-9]{2})\" ]]; then
+  newest=$(date -u -d "${BASH_REMATCH[1]}" +%s)
+fi
+
+mkdir -p "$(dirname "$PROM_FILE")"
+tmp=$(mktemp "$PROM_FILE.XXXXXX")
+{
+  if [ -n "$last_success" ]; then
+    echo '# HELP homelab_bank_sync_last_success_timestamp_seconds Unix time of the last successful bank sync.'
+    echo '# TYPE homelab_bank_sync_last_success_timestamp_seconds gauge'
+    echo "homelab_bank_sync_last_success_timestamp_seconds $last_success"
+  fi
+  if [ -n "$newest" ]; then
+    echo '# HELP homelab_bank_sync_newest_transaction_timestamp_seconds Date of the newest imported bank transaction.'
+    echo '# TYPE homelab_bank_sync_newest_transaction_timestamp_seconds gauge'
+    echo "homelab_bank_sync_newest_transaction_timestamp_seconds $newest"
+  fi
+} > "$tmp"
+chmod 0644 "$tmp"
+mv "$tmp" "$PROM_FILE"
