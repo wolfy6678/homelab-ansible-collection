@@ -36,10 +36,15 @@ grafana_discord_webhook_url: ""
 # the bot /start first: a bot cannot message you until you have.
 grafana_telegram_bot_token: ""
 grafana_telegram_chat_id: ""
+# Optional second bot, in the same chat, for the bank sync alerts: they then go
+# there instead of to the channels above, which must still be set.
+grafana_telegram_bank_bot_token: ""
 
 # Derived from the above; not meant to be set.
 grafana_telegram_enabled: >-
   {{ grafana_telegram_bot_token | length > 0 and grafana_telegram_chat_id | string | length > 0 }}
+grafana_telegram_bank_enabled: >-
+  {{ grafana_telegram_bank_bot_token | length > 0 and grafana_telegram_chat_id | string | length > 0 }}
 grafana_alerting_enabled: >-
   {{ grafana_discord_webhook_url | length > 0 or grafana_telegram_enabled | bool }}
 # Stays "discord" whenever Discord is on, so adding Telegram to an existing

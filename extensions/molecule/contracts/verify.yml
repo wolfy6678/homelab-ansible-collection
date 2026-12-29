@@ -220,6 +220,9 @@
         # An unquoted chat id in group_vars arrives as an integer.
         - {name: telegram, discord: "", token: "123:abc", chat: 987654321, expect: [telegram]}
         - {name: both, discord: "https://discord.example/hook", token: "123:abc", chat: "-100987", expect: [discord, telegram]}
+        # Bank alerts on a bot of their own, with and without a Telegram main channel.
+        - {name: bank, discord: "", token: "123:abc", chat: 987654321, bank: "456:def", expect: [telegram]}
+        - {name: discord-bank, discord: "https://discord.example/hook", token: "", chat: "987", bank: "456:def", expect: [discord]}
       loop_control:
         loop_var: channels
         label: "{{ channels.name }}"

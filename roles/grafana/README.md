@@ -40,6 +40,9 @@ current value and a link to silence it. The links use `grafana_root_url`, so set
 that if you want them to work from your phone. The layout is the
 `homelab.telegram` template in `templates/alerting.yml.j2`.
 
+Set `grafana_telegram_bank_bot_token` to send the `actualbudget` role's bank
+sync alerts through a second bot, in the same chat, instead of the main channels.
+
 ## Serving behind a reverse proxy
 
 Set `grafana_root_url` to the full public URL with a trailing slash — the role

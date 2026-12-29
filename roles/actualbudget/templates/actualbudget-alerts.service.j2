@@ -1,0 +1,20 @@
+[Unit]
+Description=Actual Budget alerts
+After=network-online.target actualbudget.service actualbudget-bank-sync.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User={{ actualbudget_user }}
+Group={{ actualbudget_user }}
+# The script's local copy of the budget. Disposable: it is downloaded again if lost.
+CacheDirectory=actualbudget-alerts
+CacheDirectoryMode=0700
+# Which alerts have been sent. Lost, the current ones are sent once more.
+StateDirectory=actualbudget-alerts
+StateDirectoryMode=0700
+WorkingDirectory=/var/cache/actualbudget-alerts
+Environment=HOME=/var/cache/actualbudget-alerts
+Environment=ACTUAL_DATA_DIR=/var/cache/actualbudget-alerts
+ExecStart=/usr/local/bin/actualbudget-alerts
+TimeoutStartSec=5min

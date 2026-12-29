@@ -125,3 +125,43 @@ actualbudget_bank_sync_encryption_password: ""
 # node_exporter's textfile directory. Each run writes its outcome there for the
 # grafana role's bank sync alerts. Empty = no metrics.
 actualbudget_bank_sync_textfile_dir: "{{ node_exporter_textfile_dir | default('') }}"
+
+# --- Telegram alerts ----------------------------------------------------------
+# Budget messages from a daily timer: spending that is ahead of the month, yearly
+# bills coming up, and a weekly summary. On once both the token (from @BotFather)
+# and the chat id are set; clearing either removes it again. Vault-encrypt the
+# token, and send the bot /start first.
+#
+# Telegram stores what it is sent. Messages carry category and schedule names
+# with amounts, never payees or single transactions.
+actualbudget_alerts_telegram_bot_token: ""
+actualbudget_alerts_telegram_chat_id: ""
+# Derived from the above; not meant to be set.
+actualbudget_alerts_enabled: >-
+  {{ actualbudget_alerts_telegram_bot_token | length > 0
+     and actualbudget_alerts_telegram_chat_id | string | length > 0 }}
+# When to check (systemd OnCalendar, in the time zone below). Best a little after
+# a bank sync.
+actualbudget_alerts_schedule: "*-*-* 09:00"
+actualbudget_alerts_timezone: Etc/UTC
+# The budget's Sync ID, and its end-to-end encryption password if it has one.
+actualbudget_alerts_budget_id: "{{ actualbudget_bank_sync_budget_id }}"
+actualbudget_alerts_encryption_password: "{{ actualbudget_bank_sync_encryption_password }}"
+actualbudget_alerts_currency_symbol: "£"
+# First day of your month, 1-28. With 26, a month runs from the 26th to the 25th
+# and uses the target of the month it ends in.
+actualbudget_alerts_month_start_day: 1
+# Categories to warn about when a share of the target (each of the levels, in
+# percent) is spent before that share of the month has gone. Once per level a month.
+actualbudget_alerts_pace_categories: []
+actualbudget_alerts_pace_levels: [50, 80, 100]
+# Days of notice for schedules that repeat yearly.
+actualbudget_alerts_yearly_bill_days: 14
+# The weekly summary: which day (empty = never) and which categories. One that
+# isn't in the pace list only shows in a week with spending, and {name: emoji}
+# in icons sets the emoji beside it.
+actualbudget_alerts_summary_day: Sunday
+actualbudget_alerts_summary_categories: "{{ actualbudget_alerts_pace_categories }}"
+actualbudget_alerts_icons: {}
+# Categories the summary counts as still to sort, besides having none at all.
+actualbudget_alerts_unsorted_categories: []

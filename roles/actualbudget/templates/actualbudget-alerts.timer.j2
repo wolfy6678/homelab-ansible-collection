@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily Actual Budget alerts
+
+[Timer]
+OnCalendar={{ actualbudget_alerts_schedule }} {{ actualbudget_alerts_timezone }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

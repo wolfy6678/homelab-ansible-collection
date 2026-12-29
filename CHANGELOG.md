@@ -13,6 +13,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`grafana` alerts when bank sync stops**: no successful sync for 30 hours, or
   no new bank transactions for 5 days. The second catches an expired bank
   connection that still looks like a successful sync.
+- **`actualbudget` can send budget alerts to Telegram**: spending that is ahead of
+  the month, yearly bills coming up, and a weekly summary. Set
+  `actualbudget_alerts_telegram_bot_token` and
+  `actualbudget_alerts_telegram_chat_id`. Off by default.
+- `grafana_telegram_bank_bot_token` sends the bank sync alerts through a bot of
+  their own.
 
 ## [1.6.0] - 2026-12-24
 

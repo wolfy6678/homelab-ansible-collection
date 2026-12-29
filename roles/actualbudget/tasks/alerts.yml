@@ -1,0 +1,100 @@
+---
+# Budget alerts on Telegram from a daily systemd timer. The script opens the
+# budget through Actual's API library, like any other client, and only reads it.
+- name: Set up the alerts timer
+  when: actualbudget_alerts_enabled | bool
+  block:
+    # Past the 28th some months have no such day.
+    - name: Check the first day of the month
+      ansible.builtin.assert:
+        that: actualbudget_alerts_month_start_day | int in range(1, 29)
+        fail_msg: actualbudget_alerts_month_start_day must be from 1 to 28
+        quiet: true
+
+    # Same directory and version as the server: the library and server are
+    # released together, and the superseded-version cleanup then covers both.
+    - name: Install the Actual API library
+      community.general.npm:
+        name: "@actual-app/api"
+        version: "{{ actualbudget_version }}"
+        path: "{{ actualbudget_install_dir }}"
+        production: true
+
+    - name: Install the alerts script
+      ansible.builtin.copy:
+        src: actualbudget-alerts.js
+        dest: /usr/local/bin/actualbudget-alerts
+        mode: "0755"
+
+    - name: Write the alerts config
+      ansible.builtin.copy:
+        content: "{{ actualbudget_alerts_config | to_nice_json(ensure_ascii=false) }}\n"
+        dest: /etc/actualbudget/alerts.json
+        owner: root
+        group: "{{ actualbudget_user }}"
+        mode: "0640"
+      vars:
+        actualbudget_alerts_config:
+          api_path: "{{ actualbudget_install_dir }}/node_modules/@actual-app/api"
+          server_url: "http://127.0.0.1:{{ actualbudget_port }}"
+          server_password: "{{ actualbudget_server_password }}"
+          budget_id: "{{ actualbudget_alerts_budget_id }}"
+          encryption_password: "{{ actualbudget_alerts_encryption_password }}"
+          telegram_bot_token: "{{ actualbudget_alerts_telegram_bot_token }}"
+          telegram_chat_id: "{{ actualbudget_alerts_telegram_chat_id | string }}"
+          timezone: "{{ actualbudget_alerts_timezone }}"
+          currency_symbol: "{{ actualbudget_alerts_currency_symbol }}"
+          month_start_day: "{{ actualbudget_alerts_month_start_day | int }}"
+          pace_categories: "{{ actualbudget_alerts_pace_categories }}"
+          pace_levels: "{{ actualbudget_alerts_pace_levels }}"
+          yearly_bill_days: "{{ actualbudget_alerts_yearly_bill_days | int }}"
+          summary_day: "{{ actualbudget_alerts_summary_day }}"
+          summary_categories: "{{ actualbudget_alerts_summary_categories }}"
+          icons: "{{ actualbudget_alerts_icons }}"
+          unsorted_categories: "{{ actualbudget_alerts_unsorted_categories }}"
+      no_log: true
+
+    - name: Template the alerts units
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        mode: "0644"
+      loop:
+        - actualbudget-alerts.service
+        - actualbudget-alerts.timer
+      notify: Restart the alerts timer
+
+    - name: Enable and start the alerts timer
+      ansible.builtin.systemd_service:
+        name: actualbudget-alerts.timer
+        state: started
+        enabled: true
+        daemon_reload: true
+
+- name: Remove the alerts timer
+  when: not (actualbudget_alerts_enabled | bool)
+  block:
+    - name: Check for an existing alerts timer
+      ansible.builtin.stat:
+        path: /etc/systemd/system/actualbudget-alerts.timer
+      register: actualbudget_alerts_timer
+
+    - name: Stop and disable the alerts timer
+      ansible.builtin.systemd_service:
+        name: actualbudget-alerts.timer
+        state: stopped
+        enabled: false
+      when: actualbudget_alerts_timer.stat.exists
+
+    # The cache holds a full copy of the budget, so it goes too.
+    - name: Remove the alerts script, units, config and cached budget
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /usr/local/bin/actualbudget-alerts
+        - /etc/systemd/system/actualbudget-alerts.timer
+        - /etc/systemd/system/actualbudget-alerts.service
+        - /etc/actualbudget/alerts.json
+        - /var/cache/actualbudget-alerts
+        - /var/lib/actualbudget-alerts

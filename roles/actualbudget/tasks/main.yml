@@ -23,3 +23,6 @@
 
 - name: Configure scheduled bank sync
   ansible.builtin.import_tasks: bank_sync.yml
+
+- name: Configure Telegram alerts
+  ansible.builtin.import_tasks: alerts.yml

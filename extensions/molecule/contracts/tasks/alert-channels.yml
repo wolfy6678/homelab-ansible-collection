@@ -19,6 +19,7 @@
     grafana_discord_webhook_url: "{{ channels.discord }}"
     grafana_telegram_bot_token: "{{ channels.token }}"
     grafana_telegram_chat_id: "{{ channels.chat }}"
+    grafana_telegram_bank_bot_token: "{{ channels.bank | default('') }}"
 
 - name: Render both configs
   ansible.builtin.template:
@@ -40,6 +41,7 @@
     gatus: "{{ alert_configs.results[0].content | b64decode | from_yaml }}"
     grafana: "{{ alert_configs.results[1].content | b64decode | from_yaml }}"
     receivers: "{{ grafana.contactPoints[0].receivers or [] }}"
+    bank: "{{ channels.bank | default('') | length > 0 }}"
   ansible.builtin.assert:
     that:
       - gatus.alerting | default({}) | list == channels.expect
@@ -55,11 +57,22 @@
         'telegram' not in channels.expect
         or (receivers | last).settings.chatid is string
       # The Telegram receiver's message names a template, which has to exist.
-      - grafana.templates | default([]) | length == (1 if 'telegram' in channels.expect else 0)
+      - grafana.templates | default([]) | length == (1 if 'telegram' in channels.expect or bank else 0)
       - >-
         'telegram' not in channels.expect
         or ('define "homelab.telegram"' in grafana.templates[0].template
             and 'template "homelab.telegram"' in (receivers | last).settings.message)
+      # The bank alerts, and only those, go to their own bot when there is one.
+      - grafana.contactPoints | length == (2 if bank else 1)
+      - grafana.policies[0].routes | default([]) | length == (1 if bank else 0)
+      - >-
+        not bank
+        or (grafana.contactPoints[1].receivers[0].settings.bottoken == channels.bank
+            and grafana.policies[0].routes[0].receiver == grafana.contactPoints[1].name
+            and grafana.policies[0].routes[0].object_matchers == [['topic', '=', 'bank']])
+      - >-
+        grafana.groups[0].rules | selectattr('labels.topic', 'defined') | map(attribute='uid') | list
+        == ['homelab-bank-sync-failing', 'homelab-bank-feed-quiet']
       # It builds each line from these; a rule without them falls back to its summary.
       - >-
         grafana.groups[0].rules | map(attribute='annotations')

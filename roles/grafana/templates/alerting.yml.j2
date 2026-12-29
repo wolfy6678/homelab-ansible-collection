@@ -24,8 +24,21 @@ contactPoints:
           disable_web_page_preview: true
           message: {{ '{{ template "homelab.telegram" . }}' | to_json }}
 {% endif %}
+{% if grafana_telegram_bank_enabled | bool %}
+  - orgId: 1
+    name: telegram-bank
+    receivers:
+      - uid: telegram-bank
+        type: telegram
+        settings:
+          bottoken: {{ grafana_telegram_bank_bot_token | to_json }}
+          chatid: {{ grafana_telegram_chat_id | string | to_json }}
+          parse_mode: HTML
+          disable_web_page_preview: true
+          message: {{ '{{ template "homelab.telegram" . }}' | to_json }}
+{% endif %}
 
-{% if grafana_telegram_enabled | bool %}
+{% if grafana_telegram_enabled | bool or grafana_telegram_bank_enabled | bool %}
 # One heading per alert, one line per host. The fallbacks cover alerts that
 # aren't from the rules below: Grafana's own test and datasource errors.
 templates:
@@ -64,6 +77,12 @@ policies:
     group_wait: 30s
     group_interval: 5m
     repeat_interval: 12h
+{% if grafana_telegram_bank_enabled | bool %}
+    routes:
+      - receiver: telegram-bank
+        object_matchers:
+          - ["topic", "=", "bank"]
+{% endif %}
 
 {# Each rule is A (instant Prometheus query) -> B (reduce last) -> C
    (threshold). The Grafana `{{ $labels.* }}` templates below live inside
@@ -117,6 +136,7 @@ policies:
    'op': 'gt', 'threshold': 0, 'for': '5m',
    'summary': 'The last {{ $labels.job_name }} backup run on {{ $labels.instance }} exited non-zero — check the journal on that host (restic-backup.service, or the unit owning that job).'},
   {'uid': 'homelab-bank-sync-failing',
+   'topic': 'bank',
    'icon': '⚠️ 🏦',
    'subject': '{{ $labels.instance }}',
    'detail': 'last synced {{ printf "%.0f" $values.B.Value }}h ago',
@@ -126,6 +146,7 @@ policies:
    'op': 'gt', 'threshold': grafana_alert_bank_sync_max_age_hours, 'for': '5m',
    'summary': 'Bank sync on {{ $labels.instance }} has not succeeded for over ' ~ grafana_alert_bank_sync_max_age_hours ~ 'h.'},
   {'uid': 'homelab-bank-feed-quiet',
+   'topic': 'bank',
    'icon': '⚠️ 🏦',
    'subject': '{{ $labels.instance }}',
    'detail': 'newest transaction is {{ printf "%.0f" $values.B.Value }} days old',
@@ -170,6 +191,9 @@ groups:
         execErrState: Error
         labels:
           source: ansible
+{% if r.topic is defined %}
+          topic: {{ r.topic }}
+{% endif %}
         annotations:
           summary: {{ r.summary | to_json }}
           icon: {{ r.icon | to_json(ensure_ascii=false) }}

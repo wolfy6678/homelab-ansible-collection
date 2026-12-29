@@ -114,10 +114,40 @@ only root and the service user can read. A budget with end-to-end encryption
 also needs `actualbudget_bank_sync_encryption_password`. Clearing the schedule
 removes the timer, the credentials and the cached budget.
 
+## Telegram alerts (optional)
+
+Budget messages from a daily timer, about three things: spending that is ahead of
+the month, yearly bills coming up, and a weekly summary that also lists any bill
+that changed price.
+
+```yaml
+actualbudget_alerts_telegram_bot_token: "{{ vault_actualbudget_telegram_bot_token }}"
+actualbudget_alerts_telegram_chat_id: "123456789"
+actualbudget_alerts_timezone: Europe/London
+actualbudget_alerts_month_start_day: 26          # e.g. payday
+actualbudget_alerts_pace_categories: [Groceries]
+actualbudget_alerts_summary_categories: [Groceries, Holidays]
+actualbudget_alerts_icons: {Holidays: 🏖️}
+```
+
+- The spending alert compares with the category's target for the month. At 50%,
+  80% and 100% it only speaks up if that share of the month hasn't gone yet.
+- In the summary, a category without a spending alert only appears in a week that
+  had some spending.
+- Yearly bills are Actual schedules that repeat yearly.
+- It uses the budget from `actualbudget_bank_sync_budget_id` unless you set
+  `actualbudget_alerts_budget_id`, and doesn't need scheduled bank sync to be on.
+- Telegram keeps the messages. They name categories and schedules, with
+  amounts, but never payees or transactions.
+
+See what it would send with
+`cd /var/cache/actualbudget-alerts && sudo -u actualbudget env HOME=$PWD ACTUAL_DATA_DIR=$PWD actualbudget-alerts --dry-run --summary`.
+The other settings are in `defaults/main.yml`.
+
 ## Changing the password in the UI
 
 This is safe as long as the role never needs to log in. Setting bank-sync
-secrets, scheduled bank sync and switching OpenID off all log in with
+secrets, scheduled bank sync, alerts and switching OpenID off all log in with
 `actualbudget_server_password`. After a UI change, those runs fail at login
 with a message saying so, until you update the vault to match.
 

@@ -34,5 +34,13 @@
 # actualbudget_bank_sync_schedule: "*-*-* 06,18:30"
 # actualbudget_bank_sync_budget_id: 11a886e7-0000-0000-0000-000000000000
 
+# Optional: Telegram alerts for spending ahead of the month and yearly bills, and
+# a weekly summary. See roles/actualbudget/README.md.
+# actualbudget_alerts_telegram_bot_token: !vault |
+#           ...
+# actualbudget_alerts_telegram_chat_id: "123456789"
+# actualbudget_alerts_timezone: Europe/London
+# actualbudget_alerts_pace_categories: [Groceries]
+
 # Raise if a client reports a sync error on a large budget.
 # actualbudget_upload_file_sync_size_limit_mb: 50
