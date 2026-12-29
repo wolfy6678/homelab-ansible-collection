@@ -20,3 +20,6 @@
 
 - name: Reconcile bank sync secrets and the login method over the API
   ansible.builtin.import_tasks: api.yml
+
+- name: Configure scheduled bank sync
+  ansible.builtin.import_tasks: bank_sync.yml

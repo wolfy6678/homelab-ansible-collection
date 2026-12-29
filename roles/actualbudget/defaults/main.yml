@@ -104,7 +104,21 @@ actualbudget_openid_server_hostname: >-
 #
 # Create-only: the API can say a secret exists but never returns its value, so
 # one that exists is left alone — rotating a key in the UI is never undone,
-# and rotating it here means deleting it in the UI first. SimpleFIN doesn't fit:
-# its setup token is single-use and exchanged for an access key on first
-# connect, so link it in the UI.
+# and rotating it here means deleting it in the UI first. SimpleFIN's setup
+# token is single-use, so vault the access key it is exchanged for instead: see
+# the README.
 actualbudget_bank_sync_secrets: {}
+
+# --- Scheduled bank sync ------------------------------------------------------
+# Actual's own "Automatic syncing" only runs while a client is open. Set a
+# systemd OnCalendar expression here to sync every linked account from the
+# server instead, using Actual's CLI. Empty = off (and removes the timer).
+# Banks cap how often accounts can be fetched, so a few times a day is plenty.
+actualbudget_bank_sync_schedule: ""
+actualbudget_bank_sync_random_delay: 10min
+# The budget to sync: Settings > Advanced > Sync ID in the client.
+actualbudget_bank_sync_budget_id: >-
+  {{ undef(hint='Set actualbudget_bank_sync_budget_id to the Sync ID from Settings > Advanced in Actual') }}
+# Only for a budget with end-to-end encryption turned on (vault-encrypt it).
+# Setting it puts the key on the server, which is what E2EE otherwise avoids.
+actualbudget_bank_sync_encryption_password: ""

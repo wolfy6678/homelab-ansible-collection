@@ -24,10 +24,15 @@
 # actualbudget_openid_enforce: true
 
 # Optional bank sync credentials, set once and never overwritten. Names are
-# Actual's own; SimpleFIN is linked in the UI instead.
+# Actual's own; for SimpleFIN see roles/actualbudget/README.md.
 # actualbudget_bank_sync_secrets:
 #   gocardless_secretId: "{{ vault_actualbudget_gocardless_secret_id }}"
 #   gocardless_secretKey: "{{ vault_actualbudget_gocardless_secret_key }}"
+
+# Optional: sync linked bank accounts on a schedule, with no client open. The ID
+# is the budget's Sync ID (Settings > Advanced).
+# actualbudget_bank_sync_schedule: "*-*-* 06,18:30"
+# actualbudget_bank_sync_budget_id: 11a886e7-0000-0000-0000-000000000000
 
 # Raise if a client reports a sync error on a large budget.
 # actualbudget_upload_file_sync_size_limit_mb: 50

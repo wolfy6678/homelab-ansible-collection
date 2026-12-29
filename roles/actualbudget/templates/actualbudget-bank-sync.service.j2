@@ -1,0 +1,23 @@
+[Unit]
+Description=Actual Budget bank sync
+After=network-online.target actualbudget.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User={{ actualbudget_user }}
+Group={{ actualbudget_user }}
+# The CLI's local copy of the budget. Disposable: it is downloaded again if lost.
+CacheDirectory=actualbudget-bank-sync
+CacheDirectoryMode=0700
+WorkingDirectory=/var/cache/actualbudget-bank-sync
+Environment=HOME=/var/cache/actualbudget-bank-sync
+Environment=ACTUAL_DATA_DIR=/var/cache/actualbudget-bank-sync
+Environment=ACTUAL_SERVER_URL=http://127.0.0.1:{{ actualbudget_port }}
+Environment=ACTUAL_SYNC_ID={{ actualbudget_bank_sync_budget_id }}
+Environment=ACTUAL_PASSWORD_FILE=/etc/actualbudget/bank-sync-password
+{% if actualbudget_bank_sync_encryption_password | length > 0 %}
+Environment=ACTUAL_ENCRYPTION_PASSWORD_FILE=/etc/actualbudget/bank-sync-encryption-password
+{% endif %}
+ExecStart={{ actualbudget_install_dir }}/node_modules/.bin/actual server bank-sync
+TimeoutStartSec=15min

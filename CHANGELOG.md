@@ -3,6 +3,14 @@
 All notable changes to this collection are documented here. This project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-29
+
+### Added
+
+- **`actualbudget` can sync banks on a schedule**, without a client open. Set
+  `actualbudget_bank_sync_schedule` and `actualbudget_bank_sync_budget_id`, and
+  a systemd timer runs Actual's CLI. Off by default.
+
 ## [1.6.0] - 2026-12-24
 
 ### Changed

@@ -1,0 +1,10 @@
+[Unit]
+Description=Scheduled Actual Budget bank sync
+
+[Timer]
+OnCalendar={{ actualbudget_bank_sync_schedule }}
+RandomizedDelaySec={{ actualbudget_bank_sync_random_delay }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -70,14 +70,50 @@ The known names are `gocardless_secretId`/`_secretKey`,
 `enablebanking_applicationId`/`_secretKey`. The role only sets secrets that are
 missing, because Actual's API can report that a secret exists but never returns
 its value. A key you rotate in the UI is never undone. To rotate one from
-Ansible, delete it in the UI first. SimpleFIN doesn't fit this pattern: its
-setup token works only once, and Actual exchanges it for an access key when
-you first connect, so link it in the UI.
+Ansible, delete it in the UI first.
+
+SimpleFIN (and services that speak it, such as Lunch Flow) needs one extra
+step, because its setup token works only once. Exchange the token for the
+permanent access key yourself and vault that:
+
+```bash
+curl -fsS -X POST -H 'Content-Length: 0' "$(printf %s "$TOKEN" | base64 -d)"
+```
+
+```yaml
+actualbudget_bank_sync_secrets:
+  simplefin_token: claimed   # any value: Actual only checks that one exists
+  simplefin_accessKey: "{{ vault_actualbudget_simplefin_access_key }}"
+```
+
+Linking each account to its bank account is still done in the UI.
+
+## Scheduled bank sync (optional)
+
+Actual's own "Automatic syncing" only runs while a client is open. To sync from
+the server instead, set a schedule and the budget's Sync ID (Settings >
+Advanced):
+
+```yaml
+actualbudget_bank_sync_schedule: "*-*-* 06,18:30"   # systemd OnCalendar
+actualbudget_bank_sync_budget_id: 11a886e7-0000-0000-0000-000000000000
+```
+
+A systemd timer then runs Actual's CLI, which syncs every linked account. Link
+the accounts in the UI first. Test it with
+`systemctl start actualbudget-bank-sync`, and read results with
+`journalctl -u actualbudget-bank-sync`. A failed sync, such as an expired bank
+consent, leaves the unit in a failed state.
+
+The CLI logs in with `actualbudget_server_password`, which is stored in a file
+only root and the service user can read. A budget with end-to-end encryption
+also needs `actualbudget_bank_sync_encryption_password`. Clearing the schedule
+removes the timer, the credentials and the cached budget.
 
 ## Changing the password in the UI
 
 This is safe as long as the role never needs to log in. Setting bank-sync
-secrets and switching OpenID off both log in with
+secrets, scheduled bank sync and switching OpenID off all log in with
 `actualbudget_server_password`. After a UI change, those runs fail at login
 with a message saying so, until you update the vault to match.
 
@@ -85,8 +121,8 @@ with a message saying so, until you update the vault to match.
 
 Bump `actualbudget_version`. The new version installs into its own directory,
 the `actual-server` symlink moves to it, and the service restarts. Database
-migrations run when the server starts. The old version's directory is left in
-place, so rolling back means setting the pin back to the old version.
+migrations run when the server starts. The old version's directory is then
+removed; to roll back, set the pin back and re-run.
 
 ## Data and backups
 

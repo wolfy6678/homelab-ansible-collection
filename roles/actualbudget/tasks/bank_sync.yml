@@ -1,0 +1,76 @@
+---
+# Runs `actual server bank-sync` from a systemd timer. The CLI opens the budget
+# like any other client, syncs the linked accounts and pushes the result back,
+# so it logs in with the server password.
+- name: Set up the bank sync timer
+  when: actualbudget_bank_sync_schedule | length > 0
+  block:
+    # Same directory and version as the server: the CLI and server are released
+    # together, and the superseded-version cleanup then covers both.
+    - name: Install the Actual CLI
+      community.general.npm:
+        name: "@actual-app/cli"
+        version: "{{ actualbudget_version }}"
+        path: "{{ actualbudget_install_dir }}"
+        production: true
+
+    # Files rather than Environment=, which `systemctl show` prints to anyone.
+    - name: Write the bank sync credentials
+      ansible.builtin.copy:
+        content: "{{ item.value }}"
+        dest: "/etc/actualbudget/{{ item.name }}"
+        owner: root
+        group: "{{ actualbudget_user }}"
+        mode: "0640"
+      loop:
+        - name: bank-sync-password
+          value: "{{ actualbudget_server_password }}"
+        - name: bank-sync-encryption-password
+          value: "{{ actualbudget_bank_sync_encryption_password }}"
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+
+    - name: Template the bank sync units
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        mode: "0644"
+      loop:
+        - actualbudget-bank-sync.service
+        - actualbudget-bank-sync.timer
+      notify: Restart the bank sync timer
+
+    - name: Enable and start the bank sync timer
+      ansible.builtin.systemd_service:
+        name: actualbudget-bank-sync.timer
+        state: started
+        enabled: true
+        daemon_reload: true
+
+- name: Remove the bank sync timer
+  when: actualbudget_bank_sync_schedule | length == 0
+  block:
+    - name: Check for an existing bank sync timer
+      ansible.builtin.stat:
+        path: /etc/systemd/system/actualbudget-bank-sync.timer
+      register: actualbudget_bank_sync_timer
+
+    - name: Stop and disable the bank sync timer
+      ansible.builtin.systemd_service:
+        name: actualbudget-bank-sync.timer
+        state: stopped
+        enabled: false
+      when: actualbudget_bank_sync_timer.stat.exists
+
+    # The cache holds a full copy of the budget, so it goes too.
+    - name: Remove the bank sync units, credentials and cached budget
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/actualbudget-bank-sync.timer
+        - /etc/systemd/system/actualbudget-bank-sync.service
+        - /etc/actualbudget/bank-sync-password
+        - /etc/actualbudget/bank-sync-encryption-password
+        - /var/cache/actualbudget-bank-sync
