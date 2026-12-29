@@ -2,6 +2,9 @@
 Description=Actual Budget alerts
 After=network-online.target actualbudget.service actualbudget-bank-sync.service
 Wants=network-online.target
+# At most five tries in an hour, then wait for the next day's run.
+StartLimitIntervalSec=1h
+StartLimitBurst=5
 
 [Service]
 Type=oneshot
@@ -16,5 +19,11 @@ StateDirectoryMode=0700
 WorkingDirectory=/var/cache/actualbudget-alerts
 Environment=HOME=/var/cache/actualbudget-alerts
 Environment=ACTUAL_DATA_DIR=/var/cache/actualbudget-alerts
+# Node gives up on an address after 250ms, too soon for a slow moment on a host
+# with no working IPv6 to fall back on.
+Environment=NODE_OPTIONS=--network-family-autoselection-attempt-timeout=5000
 ExecStart=/usr/local/bin/actualbudget-alerts
 TimeoutStartSec=5min
+# Try again if Telegram can't be reached. Messages already sent aren't repeated.
+Restart=on-failure
+RestartSec=1min
